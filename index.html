@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mô phỏng từ trường (3D)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<style>
+:root{
+  --paper:#f4f7f9; --card:#ffffff; --ink:#1f2a33; --muted:#5b6b77; --line:#d3dce3; --field:#eef3f6;
+  --accent:#c7362b; --focus:#1f6fb2;
+  --qI:#ffb340; --qN:#64d2ff; --qr:#7ee0a1; --qB:#ff6961;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){ --paper:#11181d; --card:#19232a; --ink:#e3eaef; --muted:#97a8b4; --line:#2b3943; --field:#22303a; --accent:#e0574b; color-scheme:dark; }
+}
+:root[data-theme="dark"]{ --paper:#11181d; --card:#19232a; --ink:#e3eaef; --muted:#97a8b4; --line:#2b3943; --field:#22303a; --accent:#e0574b; color-scheme:dark; }
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0; height:100%}
+body{font-family:'Be Vietnam Pro',system-ui,'Segoe UI',Roboto,Arial,sans-serif; background:var(--paper); color:var(--ink);
+  display:flex; flex-direction:column; overflow:hidden}
+header{padding:10px 20px; border-bottom:1px solid var(--line); background:var(--card);
+  display:flex; align-items:center; justify-content:center; gap:10px 28px; flex-wrap:wrap}
+h1{margin:0; font-size:clamp(17px,1.9vw,26px); font-weight:800; color:var(--accent); line-height:1.2}
+.pages{display:flex; gap:4px; background:var(--field); padding:4px; border-radius:10px; flex-shrink:0}
+.viewsw{position:relative; display:grid; grid-template-columns:1fr 1fr; gap:0; padding:4px; border-radius:12px; flex-shrink:0;
+  background:linear-gradient(145deg,#1d2832,#31424e); box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 3px 10px rgba(0,0,0,.18)}
+.vpill{position:absolute; top:4px; bottom:4px; left:4px; width:calc(50% - 4px); border-radius:9px; z-index:0;
+  background:linear-gradient(135deg,#7b4dff,#2fb8ff); box-shadow:0 3px 12px rgba(80,120,255,.45), inset 0 1px 0 rgba(255,255,255,.3);
+  transform:translateX(100%); transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.viewsw.is2d .vpill{transform:translateX(0)}
+.vbtn{position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:6px; font-family:inherit; font-size:14px; font-weight:800;
+  letter-spacing:.04em; padding:8px 14px; border:0; background:transparent; color:#b9c6cf; cursor:pointer; transition:color .25s ease}
+.vbtn svg{width:17px; height:17px}
+.vbtn[aria-pressed="true"]{color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.3)}
+@media (prefers-reduced-motion:reduce){ .vpill{transition:none} }
+.page-btn{font-family:inherit; font-size:14px; font-weight:700; padding:8px 16px; border:0; border-radius:7px; background:transparent; cursor:pointer;
+  white-space:nowrap; color:var(--pc); transition:background .2s ease, color .2s ease, box-shadow .2s ease}
+.page-btn[data-cat="magnet"]{--pc:#c7362b; --pc2:#e8643c}
+.page-btn[data-cat="current"]{--pc:#1f6fb2; --pc2:#3d9be0}
+.page-btn:not([aria-current="page"]):hover{background:color-mix(in srgb, var(--pc) 11%, transparent)}
+.page-btn[aria-current="page"]{background:linear-gradient(135deg,var(--pc),var(--pc2)); color:#fff;
+  box-shadow:0 3px 10px color-mix(in srgb, var(--pc) 38%, transparent), inset 0 1px 0 rgba(255,255,255,.25)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--focus); outline-offset:2px}
+
+.lab{flex:1; position:relative; min-height:0}
+.stage{position:absolute; inset:0; overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 20%,#3f5564 0%,#22313a 55%,#121b21 100%)}
+.stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none}
+.stage::after{content:""; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.42) 100%)}
+
+/* Số chỉ trong suốt góc trái */
+.hud{position:absolute; top:10px; left:12px; z-index:2; color:#fff; pointer-events:none;
+  text-shadow:0 1px 2px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.6)}
+.hud-title{font-size:20px; font-weight:800; margin:0 0 4px}
+.hud-row{display:grid; grid-template-columns:22px max-content auto; align-items:baseline; column-gap:8px; padding:1px 0}
+.sym{font-family:'Times New Roman',Georgia,serif; font-style:italic; font-weight:700; font-size:20px}
+.val{font-weight:800; font-size:24px; line-height:1.1; font-variant-numeric:tabular-nums; min-width:3.6ch}
+.unit{font-size:13px; opacity:.85; white-space:nowrap}
+.q-I .val{color:var(--qI)} .q-N .val{color:var(--qN)} .q-r .val{color:var(--qr)} .q-B .val{color:var(--qB)}
+.meter{margin-top:6px; font-size:11px; opacity:.92}
+.meter .bar{position:relative; width:150px; height:7px; border-radius:4px; margin-top:4px; background:rgba(255,255,255,.18); overflow:hidden}
+.meter .fill{position:absolute; inset:0 auto 0 0; width:0; border-radius:4px; background:linear-gradient(90deg,#3d6fe0,#3fc6c0,#e6d23c,#ef7a2e,#e0302a); transition:width .15s linear}
+
+/* Khung kính trong suốt */
+.glass{background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+  -webkit-backdrop-filter:blur(18px) saturate(170%); backdrop-filter:blur(18px) saturate(170%);
+  border:1px solid rgba(255,255,255,.24); color:#eef3f6; border-radius:18px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 10px 30px rgba(0,0,0,.2)}
+.dock{position:absolute; left:50%; transform:translateX(-50%); bottom:8px; width:min(760px,calc(100% - 16px)); padding:10px; z-index:2;
+  display:flex; flex-direction:column; gap:9px; text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.seg{display:grid; gap:4px; background:rgba(255,255,255,.08); padding:4px; border-radius:12px; box-shadow:inset 0 1px 2px rgba(0,0,0,.15)}
+.seg[hidden]{display:none}
+.seg.two{grid-template-columns:1fr 1fr} .seg.three{grid-template-columns:1fr 1fr 1fr}
+.opt-btn{font-family:inherit; font-weight:700; font-size:13px; padding:9px 4px; border:0; border-radius:9px; background:transparent; color:#e6edf2; cursor:pointer; white-space:normal; line-height:1.15; min-width:0}
+.opt-btn[aria-pressed="true"]{background:rgba(255,255,255,.22); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.flip[hidden]{display:none}
+.src-btn{font-family:inherit; font-weight:700; font-size:14px; padding:10px 4px; border:0; border-radius:9px; background:transparent; color:#e6edf2; cursor:pointer; white-space:normal; line-height:1.15; min-width:0; overflow-wrap:anywhere}
+.src-btn[aria-pressed="true"]{background:var(--accent); color:#fff; text-shadow:none; box-shadow:0 4px 12px rgba(199,54,43,.4)}
+.ctrl{display:flex; align-items:center; gap:10px; font-size:14px; font-weight:600}
+.ctrl[hidden]{display:none}
+.ctrl label{min-width:92px}
+.ctrl input[type=range]{flex:1; min-width:60px; accent-color:#ef7a2e}
+.ctrl output{min-width:58px; text-align:right; font-weight:800; font-variant-numeric:tabular-nums}
+.flip{font-family:inherit; font-weight:700; font-size:14px; padding:10px; border-radius:10px; cursor:pointer; color:#fff;
+  background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.28)}
+.flip:hover{background:rgba(255,255,255,.2)}
+.flip[hidden]{display:none}
+.kbtn[aria-pressed="true"]{background:rgba(46,158,79,.55); border-color:rgba(120,230,150,.7)}
+.kbtn[aria-pressed="false"]{background:rgba(199,54,43,.5); border-color:rgba(255,140,120,.7)}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+.chip{font-family:inherit; font-size:12.5px; font-weight:700; padding:6px 10px; border-radius:999px; cursor:pointer;
+  border:1px solid rgba(255,255,255,.3); background:transparent; color:#dfe7ec}
+.chip.act{border-style:dashed}
+.chip[hidden]{display:none}
+.chip[aria-pressed="true"]{background:rgba(111,211,255,.25); border-color:rgba(111,211,255,.7); color:#fff}
+.credit{font-size:10.5px; color:#c3d0d8; text-align:center; white-space:nowrap}
+
+/* Thẻ kiến thức bên phải */
+.side{display:none}
+.school{position:absolute; top:auto; bottom:calc(var(--dock-h,170px) + 8px); right:12px; z-index:2; display:block; text-align:right; color:#ff4f3f; font-weight:800; letter-spacing:.03em;
+  font-size:12px; line-height:1.35; text-shadow:0 1px 2px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.6); pointer-events:none}
+.info{padding:10px 14px; line-height:1.5}
+.info.open{padding:14px 16px}
+.info-toggle{font-family:inherit; font-weight:700; font-size:14px; color:#fff; background:transparent; border:0; cursor:pointer; padding:2px 0; display:flex; align-items:center; gap:8px; width:100%; text-align:left}
+.info-toggle::after{content:"▾"; margin-left:auto; transition:transform .2s ease}
+.info.open .info-toggle{margin-bottom:8px}
+.info.open .info-toggle::after{transform:rotate(180deg)}
+#infoBody[hidden]{display:none}
+.info h2{margin:0 0 6px; font-size:19px; font-weight:800; color:#fff}
+.info p{margin:0 0 10px; font-size:13.5px; color:#e3eaef}
+.formula{font-family:'Times New Roman',Georgia,serif; font-size:20px; font-style:italic; text-align:center; padding:10px; border-radius:12px;
+  background:rgba(255,255,255,.1); color:#fff; margin:6px 0 10px}
+.formula[hidden]{display:none}
+.formula small{display:block; font-family:'Be Vietnam Pro',system-ui,sans-serif; font-style:normal; font-size:12px; opacity:.85; margin-top:4px}
+.legend{display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; font-size:12.5px; color:#dfe7ec}
+.legend span{display:flex; align-items:center; gap:7px}
+.legend i{width:18px; height:4px; border-radius:2px; display:inline-block}
+
+.tip{position:absolute; bottom:calc(var(--dock-h,170px) + 18px); left:50%; transform:translate(-50%,8px); opacity:0; z-index:3;
+  max-width:calc(100% - 28px); width:max-content; text-align:center; color:#f1f5f8; font-size:14px; font-weight:600;
+  background:rgba(15,22,27,.8); padding:8px 16px; border-radius:999px; pointer-events:none; transition:opacity .35s ease, transform .35s ease}
+.tip.show{opacity:1; transform:translate(-50%,0)}
+.fallback{position:absolute; inset:0; display:none; place-items:center; color:#fff; padding:24px; text-align:center}
+
+/* Màn hình ngang: số chỉ + điều khiển bên trái, kiến thức bên phải */
+.leftcol{display:contents}
+@media (min-width:820px) and (orientation:landscape){
+  .leftcol{display:flex; flex-direction:column; align-items:flex-start; gap:16px; position:absolute; top:16px; left:18px; z-index:2; pointer-events:none}
+  .leftcol .hud{position:static}
+  .hud-title{font-size:clamp(18px,1.5vw,24px)}
+  .hud-row{grid-template-columns:clamp(26px,2.2vw,36px) max-content auto; column-gap:12px}
+  .sym{font-size:clamp(26px,2.3vw,38px)}
+  .val{font-size:clamp(32px,3vw,48px)}
+  .unit{font-size:clamp(15px,1.3vw,20px)}
+  .meter{font-size:13px} .meter .bar{width:180px; height:8px}
+  .leftcol .dock{position:static; transform:none; width:clamp(236px,17.5vw,290px); pointer-events:auto; padding:12px; gap:11px; container-type:inline-size}
+  .leftcol .src-btn{font-size:13.5px; padding:10px 4px}
+  .leftcol .seg.three .src-btn{font-size:13px}
+  .leftcol .ctrl{flex-wrap:wrap; gap:6px 10px}
+  .leftcol .ctrl label{min-width:0; flex:1 0 60%}
+  .leftcol .ctrl input[type=range]{flex:1 0 100%; order:3}
+  .leftcol .credit{font-size:9px; font-size:min(10.5px,3.25cqi)}
+  .school{top:16px; bottom:auto; right:20px; font-size:clamp(13px,1.1vw,18px); letter-spacing:.04em}
+  .tip{bottom:24px}
+}
+@media (max-width:600px){
+  header{padding:8px 12px}
+  .src-btn{font-size:12.5px; padding:9px 2px}
+  .val{font-size:20px} .sym{font-size:17px} .hud-title{font-size:16px}
+  .meter .bar{width:110px}
+  .chip{font-size:11.5px; padding:5px 8px}
+}
+@media (prefers-reduced-motion:reduce){ .tip,.meter .fill{transition:none} }
+@media (max-width:600px){
+  header{gap:8px 8px}
+  header h1{flex-basis:100%; text-align:center}
+  .page-btn{padding:7px 11px; font-size:13px}
+  .vbtn{padding:6px 9px; font-size:12.5px; gap:4px}
+  .vbtn svg{width:14px; height:14px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>MÔ PHỎNG TỪ TRƯỜNG</h1>
+  <nav class="pages" aria-label="Chọn nguồn từ trường">
+    <button class="page-btn" data-cat="magnet" aria-current="page">Nam châm</button>
+    <button class="page-btn" data-cat="current" aria-current="false">Dòng điện</button>
+  </nav>
+  <div class="viewsw" role="group" aria-label="Chế độ xem">
+    <span class="vpill" aria-hidden="true"></span>
+    <button class="vbtn" data-view="2d" aria-pressed="false" title="Nhìn phẳng như hình vẽ trong sách">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>2D</button>
+    <button class="vbtn" data-view="3d" aria-pressed="true" title="Xoay mô hình trong không gian">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21 4 16.5v-9Z M4 7.5 12 12l8-4.5 M12 12v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>3D</button>
+  </div>
+</header>
+
+<main class="lab">
+  <section class="stage" id="stage" aria-label="Mô hình 3D từ trường">
+    <canvas id="scene"></canvas>
+
+    <div class="leftcol" id="leftcol">
+      <div class="hud" id="hud" aria-live="polite"></div>
+      <div class="dock glass" id="dock">
+        <div class="seg two" id="segMagnet" role="group" aria-label="Loại nam châm">
+          <button class="src-btn" data-src="bar" aria-pressed="true">Nam châm thẳng</button>
+          <button class="src-btn" data-src="u" aria-pressed="false">Nam châm chữ U</button>
+          <button class="src-btn" data-src="pair" aria-pressed="false">Hai nam châm</button>
+          <button class="src-btn" data-src="earth" aria-pressed="false">Trái Đất</button>
+        </div>
+        <div class="seg two" id="segPair" role="group" aria-label="Cách đặt hai nam châm" hidden>
+          <button class="opt-btn" data-pair="attract" aria-pressed="true">Khác tên: hút nhau</button>
+          <button class="opt-btn" data-pair="repel" aria-pressed="false">Cùng tên: đẩy nhau</button>
+        </div>
+        <div class="seg three" id="segCurrent" role="group" aria-label="Loại dòng điện" hidden>
+          <button class="src-btn" data-src="wire" aria-pressed="false">Dây thẳng</button>
+          <button class="src-btn" data-src="loop" aria-pressed="false">Khung tròn</button>
+          <button class="src-btn" data-src="sol" aria-pressed="false">Ống dây</button>
+        </div>
+        <div class="ctrl" id="ctrlI" hidden><label for="sI">Cường độ I</label><input type="range" id="sI" min="1" max="10" step="0.5" value="5"><output id="oI">5 A</output></div>
+        <div class="ctrl" id="ctrlN" hidden><label for="sN">Số vòng N</label><input type="range" id="sN" min="1" max="10" step="1" value="1"><output id="oN">1</output></div>
+        <button class="flip kbtn" id="kBtn" hidden aria-pressed="true">Khóa K: ĐÓNG – bấm để ngắt</button>
+        <button class="flip" id="flipBtn">Đảo cực nam châm</button>
+        <div class="chips" role="group" aria-label="Hiển thị">
+          <button class="chip" data-opt="lines" aria-pressed="true">Đường sức</button>
+          <button class="chip" data-opt="arrows" aria-pressed="true">Mũi tên chiều</button>
+          <button class="chip" data-opt="filings" aria-pressed="false">Mạt sắt</button>
+          <button class="chip" data-opt="compass" aria-pressed="true">Kim nam châm</button>
+          <button class="chip" data-opt="heat" aria-pressed="false">Bản đồ độ mạnh B</button>
+          <button class="chip" data-opt="hand" id="handChip" aria-pressed="false" hidden style="display:none">✋ Quy tắc nắm tay phải</button>
+          <button class="chip" data-opt="glow" aria-pressed="true">Phát sáng</button>
+          <button class="chip act" id="resprinkle" hidden>↻ Rắc lại mạt sắt</button>
+        </div>
+        <div class="credit">Tác giả: Trần Tấn Quốc · THPT Trần Quốc Toản, Đồng Tháp</div>
+      </div>
+    </div>
+
+    <div class="side school" id="side">TRƯỜNG THPT TRẦN QUỐC TOẢN<br>(ĐỒNG THÁP)</div>
+
+    <div class="tip" id="tip" role="status" aria-live="polite"></div>
+    <div class="fallback" id="fallback">Không tải được thư viện 3D. Hãy kết nối mạng rồi mở lại trang.</div>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+/* ================= TRẠNG THÁI ================= */
+const S = { cat: 'magnet', src: 'bar', sign: 1, pair: 'attract', k: true, I: 5, N: { loop: 1, sol: 10 },
+  opt: { lines: true, arrows: true, filings: false, compass: true, glow: true, heat: false, hand: false }, cx: 3.2, cz: 1.6, view: '3d' };
+const GEO = { R_LOOP: 2, R_SOL: 0.8, L_SOL: 4.4, BOUND: 6.6 };   // đơn vị: cm; ống dây dài, mảnh như hình mẫu sách giáo khoa
+
+/* ================= GỢI Ý TỰ ẨN ================= */
+const tipEl = $('tip'); let tipTimer = null, introTimer = null, introIdx = 0;
+const INTRO = ['Kéo kim nam châm trên tấm bìa để dò chiều từ trường',
+  'Kéo vùng trống để xoay, cuộn chuột hoặc chụm hai ngón để phóng to',
+  'Bật “Mạt sắt” để thấy từ phổ như thí nghiệm thật'];
+function hideTip() { tipEl.classList.remove('show'); }
+function showTip(t, ms = 3200) { tipEl.textContent = t; tipEl.classList.add('show'); clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, ms); }
+function nextIntro() { if (introIdx >= INTRO.length) return; showTip(INTRO[introIdx++], 3400); introTimer = setTimeout(nextIntro, 4100); }
+function stopIntro() { clearTimeout(introTimer); introIdx = INTRO.length; }
+
+/* ================= VẬT LÝ: TỪ TRƯỜNG ================= */
+// Nam châm: mô hình hai cực từ. Dòng điện: định luật Biot–Savart tính số.
+function poles() {
+  if (S.src === 'bar') return [[1.3, 0, 0, 1], [-1.3, 0, 0, -1]];
+  if (S.src === 'pair') {   // nam châm trái: S ở x=-3.1, N ở x=-1.1; nam châm phải tùy hút/đẩy
+    return S.pair === 'attract' ? [[-1.1, 0, 0, 1], [-3.1, 0, 0, -1], [3.1, 0, 0, 1], [1.1, 0, 0, -1]]
+                                : [[-1.1, 0, 0, 1], [-3.1, 0, 0, -1], [1.1, 0, 0, 1], [3.1, 0, 0, -1]];
+  }
+  // chữ U: từ tích rải dọc hai nhánh, đậm dần về phía đầu cực
+  if (!poles.u) { poles.u = []; let sw = 0; const xs = [];
+    for (let k = 0; k < 9; k++) { const x = -0.95 + 1.95 * k / 8, w = 0.3 + 0.7 * (k / 8); xs.push([x, 0.75, w]); sw += w; }
+    for (let k = 1; k <= 4; k++) { const an = Math.PI / 2 + (Math.PI / 2) * k / 5; xs.push([-1.2 + 0.75 * Math.cos(an), 0.75 * Math.sin(an), 0.14]); sw += 0.14; }   // phần cong nửa N
+    xs.forEach(([x, z, w]) => { poles.u.push([x, 0, z, w / sw]); poles.u.push([x, 0, -z, -w / sw]); }); }
+  return poles.u;
+}
+// Trái Đất: lưỡng cực từ, trục từ lệch 11° so với trục quay (trục quay dọc z, Bắc địa lí ở +z)
+// Trái Đất: trục quay nghiêng 23,5° so với phương thẳng đứng; trục từ lệch thêm 11,5° so với trục quay
+const EARTH_TILT = 23.5 * Math.PI / 180, MAG_TILT = (23.5 + 11.5) * Math.PI / 180;
+const GAX = [Math.sin(EARTH_TILT), Math.cos(EARTH_TILT), 0];          // hướng Bắc địa lí
+const EM = [-Math.sin(MAG_TILT), -Math.cos(MAG_TILT), 0];             // mômen từ hướng về phía Nam (đường sức ra ở phía Nam, vào ở phía Bắc)
+const R_EARTH = 1.6;
+let SEGS = null;   // [mx,my,mz,dlx,dly,dlz,...] cho vòng dây/ống dây
+function buildSegs() {
+  const out = [];
+  const ring = (x0, R, n, w = 1) => { for (let k = 0; k < n; k++) {
+    const a0 = 2 * Math.PI * k / n, a1 = 2 * Math.PI * (k + 1) / n, am = (a0 + a1) / 2;
+    out.push(x0, R * Math.cos(am), R * Math.sin(am), 0, w * R * (Math.cos(a1) - Math.cos(a0)), w * R * (Math.sin(a1) - Math.sin(a0)));
+  } };
+  if (S.src === 'loop') ring(0, GEO.R_LOOP, 72);
+  // ống dây: coi như lớp dòng điện liên tục (nhiều vòng mảnh, tổng dòng bằng N vòng) để đường sức trơn, không xoắn quanh từng vòng dây
+  else if (S.src === 'sol') { const n = S.N.sol, nR = 64; for (let i = 0; i < nR; i++) ring(-GEO.L_SOL / 2 + GEO.L_SOL * (i + 0.5) / nR, GEO.R_SOL, 30, n / nR); }
+  SEGS = out.length ? new Float64Array(out) : null;
+}
+// Trường với chiều "chuẩn" (sign = +1); hàm trả về vectơ chưa nhân hằng số
+function fieldRaw(x, y, z, o) {
+  let bx = 0, by = 0, bz = 0;
+  if (S.src === 'earth') {
+    const r2 = x * x + y * y + z * z + 1e-6, r = Math.sqrt(r2), md = (EM[0] * x + EM[1] * y + EM[2] * z) / r, k = 4 / (r2 * r);
+    bx = k * (3 * md * x / r - EM[0]); by = k * (3 * md * y / r - EM[1]); bz = k * (3 * md * z / r - EM[2]);
+  } else if (S.src === 'bar' || S.src === 'u' || S.src === 'pair') {
+    for (const [px, py, pz, q] of poles()) { const dx = x - px, dy = y - py, dz = z - pz, r2 = dx * dx + dy * dy + dz * dz + 1e-6, f = q / (r2 * Math.sqrt(r2)); bx += f * dx; by += f * dy; bz += f * dz; }
+  } else if (S.src === 'wire') {
+    const r2 = x * x + z * z + 1e-6; bx = z / r2 * 2; bz = -x / r2 * 2;   // Σ ứng với dây dài vô hạn: 2/r
+  } else if (SEGS) {
+    const s = SEGS;
+    for (let k = 0; k < s.length; k += 6) {
+      const rx = x - s[k], ry = y - s[k + 1], rz = z - s[k + 2], r2 = rx * rx + ry * ry + rz * rz + 1e-5, f = 1 / (r2 * Math.sqrt(r2));
+      bx += (s[k + 4] * rz - s[k + 5] * ry) * f; by += (s[k + 5] * rx - s[k + 3] * rz) * f; bz += (s[k + 3] * ry - s[k + 4] * rx) * f;
+    }
+  }
+  if (o) { o[0] = bx; o[1] = by; o[2] = bz; return o; }
+  return [bx, by, bz];
+}
+// Độ lớn thật (tesla) cho dòng điện: B = 1e-7·I·Σ, Σ tính theo cm → nhân 100
+const teslaFromRaw = m => 1e-7 * S.I * 100 * m;
+
+/* ================= DÒ ĐƯỜNG SỨC (RK4) ================= */
+function trace(seed, dir, stopFn, maxSteps = 1300, h = 0.05) {
+  const pts = [seed.slice()]; let p = seed.slice(), len = 0, closed = false, ended = 'bound';
+  const t = [0, 0, 0];
+  const nf = (x, y, z) => { fieldRaw(x, y, z, t); const m = Math.hypot(t[0], t[1], t[2]) || 1; return [t[0] / m * dir, t[1] / m * dir, t[2] / m * dir]; };
+  for (let i = 0; i < maxSteps; i++) {
+    const k1 = nf(p[0], p[1], p[2]);
+    const k2 = nf(p[0] + h / 2 * k1[0], p[1] + h / 2 * k1[1], p[2] + h / 2 * k1[2]);
+    const k3 = nf(p[0] + h / 2 * k2[0], p[1] + h / 2 * k2[1], p[2] + h / 2 * k2[2]);
+    const k4 = nf(p[0] + h * k3[0], p[1] + h * k3[1], p[2] + h * k3[2]);
+    const q = [p[0] + h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]), p[1] + h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]), p[2] + h / 6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2])];
+    if (!isFinite(q[0])) { ended = 'nan'; break; }
+    len += h; p = q; pts.push(q);
+    if (Math.hypot(q[0], q[1], q[2]) > (S.src === 'earth' ? 11.5 : GEO.BOUND)) { ended = 'bound'; break; }
+    if (stopFn && stopFn(q)) { ended = 'sink'; break; }
+    if (len > 1.5 && Math.hypot(q[0] - seed[0], q[1] - seed[1], q[2] - seed[2]) < h * 1.3) { pts.push(seed.slice()); closed = true; ended = 'closed'; break; }
+  }
+  return { pts, closed, ended };
+}
+const deg = Math.PI / 180;
+const CACHE = {};
+function computeLines() {
+  const lv = clamp(Math.round(S.I / 2), 1, 5);
+  const key = S.src + (S.src === 'loop' ? S.N.loop + '-' + lv : S.src === 'sol' ? S.N.sol + '-' + lv : S.src === 'wire' ? lv : S.src === 'pair' ? S.pair : '');
+  if (CACHE[key]) return CACHE[key];
+  buildSegs();
+  const lines = [];
+  if (S.src === 'pair') {
+    const P = poles(), Ns = P.filter(p => p[3] > 0), Ss = P.filter(p => p[3] < 0);
+    const near = (list, q) => list.some(p => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.28);
+    const dirs = []; [12, 32, 55, 80, 105, 130, 155].forEach(th => [0, 90, 180, 270].forEach(ps => dirs.push([th, ps])));
+    const axis = c => ((c[0] > -2.1 && c[0] < 0) || c[0] > 2.1) ? 1 : -1;   // hướng từ cực ra phía ngoài thân nam châm
+    const sprout = (pole, dir, sinkList) => { const out = [];
+      for (const [th, ps] of dirs) {
+        const ax = axis(pole);
+        const d = [ax * Math.cos(th * deg), Math.sin(th * deg) * Math.cos(ps * deg), Math.sin(th * deg) * Math.sin(ps * deg)];
+        const seed = [pole[0] + d[0] * 0.42, d[1] * 0.42, d[2] * 0.42];
+        const L = trace(seed, dir, q => near(sinkList, q), 1400, 0.045);
+        if (L.pts.length > 4) out.push(L);
+      } return out; };
+    const nearest = (list, q) => list.reduce((b, p) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < Math.hypot(q[0] - b[0], q[1] - b[1], q[2] - b[2]) ? p : b, list[0]).slice(0, 3);
+    // nối liền đường sức vào tận cực nam châm, không để hở ở đầu và cuối
+    Ns.forEach(n => sprout(n, 1, Ss).forEach(L => { const pts = [n.slice(0, 3)].concat(L.pts); if (L.ended === 'sink') pts.push(nearest(Ss, L.pts[L.pts.length - 1])); lines.push(pts); }));
+    Ss.forEach(s => sprout(s, -1, Ns).forEach(L => { if (L.ended !== 'sink') lines.push(L.pts.slice().reverse().concat([s.slice(0, 3)])); }));
+  } else if (S.src === 'earth') {
+    const ax = EM, refl = p => { const d = p[0] * ax[0] + p[1] * ax[1] + p[2] * ax[2]; return [p[0] - 2 * d * ax[0], p[1] - 2 * d * ax[1], p[2] - 2 * d * ax[2]]; };
+    const zz = [0, 0, 1], c1 = [ax[1] * zz[2] - ax[2] * zz[1], ax[2] * zz[0] - ax[0] * zz[2], ax[0] * zz[1] - ax[1] * zz[0]], m1 = Math.hypot(...c1);
+    const p1 = c1.map(v => v / m1), p2 = zz;   // p1 nằm trong mặt phẳng hình vẽ (chứa hai trục), p2 hướng ra phía người xem
+    const full = [24, 27, 31, 35, 40, 46, 53, 62];
+    [[0, full], [180, full], [90, [30, 44]], [270, [30, 44]], [45, [36]], [135, [36]], [225, [36]], [315, [36]]].forEach(([ps, als]) => als.forEach(al => {
+      const a = al * deg, p = ps * deg, rr = R_EARTH + 0.05;
+      const d = [0, 1, 2].map(i => Math.cos(a) * ax[i] + Math.sin(a) * (Math.cos(p) * p1[i] + Math.sin(p) * p2[i]));
+      const L = trace(d.map(v => v * rr), 1, q => Math.hypot(q[0], q[1], q[2]) < R_EARTH, 2600, 0.05);
+      if (L.pts.length < 4) return;
+      lines.push(L.pts);
+      if (L.ended === 'bound') lines.push(L.pts.map(refl).reverse());
+    }));
+  } else if (S.src === 'bar') {
+    const [N, Sp] = poles();
+    const nearS = q => Math.hypot(q[0] - Sp[0], q[1] - Sp[1], q[2] - Sp[2]) < 0.3;
+    const seeds = [];
+    if (S.src === 'bar') {
+      [10, 28, 50, 75, 100, 128].forEach(th => [0, 90, 180, 270].forEach(ps => seeds.push([th, ps])));
+      [40, 88].forEach(th => [45, 135, 225, 315].forEach(ps => seeds.push([th, ps])));
+    } else {
+      [12, 35, 60, 88, 115].forEach(th => [0, 60, 120, 180, 240, 300].forEach(ps => seeds.push([th, ps])));
+    }
+    for (const [th, ps] of seeds) {
+      // Bar: trục từ dọc x; chữ U: hướng ra phía trước (+x)
+      const d = [Math.cos(th * deg), Math.sin(th * deg) * Math.cos(ps * deg), Math.sin(th * deg) * Math.sin(ps * deg)];
+      const r0 = 0.45, seed = [N[0] + d[0] * r0, N[1] + d[1] * r0, N[2] + d[2] * r0];
+      const L = trace(seed, 1, nearS);
+      if (L.pts.length < 4) continue;
+      // nối liền đường sức vào tận thân nam châm: bắt đầu từ cực N, kết thúc tại cực S (phần trong thân bị che khuất)
+      const pts = [N.slice(0, 3)].concat(L.pts); if (L.ended === 'sink') pts.push(Sp.slice(0, 3));
+      lines.push(pts);
+      if (L.ended === 'bound') {   // đường đi xa: thêm đường đối xứng đi vào cực Nam
+        const m = pts.map(p => S.src === 'bar' ? [-p[0], p[1], p[2]] : [p[0], p[1], -p[2]]).reverse();
+        lines.push(m);
+      }
+    }
+  } else if (S.src === 'u') {
+    // nam châm chữ U: cực Bắc là nhánh z>0, cực Nam là nhánh z<0 (mặt trong cách nhau 1 đơn vị)
+    const inS = q => { if (Math.abs(q[1]) > 0.24) return false;
+      if (q[2] < -0.46 && q[2] > -1.04 && q[0] > -1.25 && q[0] < 1.06) return true;
+      const d = Math.hypot(q[0] + 1.2, q[2]); return q[0] <= -1.15 && q[2] < 0.02 && d > 0.46 && d < 1.04; };
+    const seeds = [];
+    for (let x = -1.0; x <= 1.0; x += 0.2) seeds.push([+x.toFixed(2), 0, 0.46]);                     // khe giữa hai cực: dày, song song
+    [-0.6, 0, 0.6].forEach(x => seeds.push([x, 0.14, 0.46]));                                          // khe giữa, phía trên tấm bìa
+    [100, 125].forEach(a => { const an = a * Math.PI / 180; seeds.push([-1.2 + 0.45 * Math.cos(an), 0, 0.45 * Math.sin(an)]); });   // lòng chữ U chỗ uốn (bỏ 2 cọng nhỏ sát đáy nhất)
+    [-1.0, -0.5, 0, 0.5].forEach(x => seeds.push([x, 0, 1.05]));                                      // mặt ngoài nhánh N
+    [100, 130].forEach(a => { const an = a * Math.PI / 180; seeds.push([-1.2 + 1.05 * Math.cos(an), 0, 1.05 * Math.sin(an)]); });       // quanh đáy cong bên ngoài (bỏ vòng nhỏ sát chỗ uốn)
+    [0.55, 0.7, 0.85, 0.98].forEach(z => seeds.push([1.08, 0, z])); seeds.push([1.08, 0.16, 0.75]);  // mặt đầu cực
+    [-0.9, -0.3, 0.3, 0.9].forEach(x => seeds.push([x, 0.24, 0.75]));                                 // mặt trên nhánh
+    const raw = [];
+    for (const sd of seeds) {
+      const L = trace(sd, 1, inS, 1500, 0.04);
+      if (L.pts.length < 4) continue;
+      raw.push(L.pts);
+      if (L.ended === 'bound') raw.push(L.pts.map(p => [p[0], p[1], -p[2]]).reverse());
+    }
+    // đối xứng qua tấm bìa: phía dưới cũng đầy đủ như phía trên
+    raw.forEach(l => { lines.push(l); if (l.some(p => Math.abs(p[1]) > 0.05)) lines.push(l.map(p => [p[0], -p[1], p[2]])); });
+  } else if (S.src === 'wire') {
+    const nC = 2 + lv, rs = []; for (let k = 0; k < nC; k++) rs.push(0.45 * Math.pow(3.3 / 0.45, nC > 1 ? k / (nC - 1) : 0));   // dày gần dây, thưa ra xa
+    [-2.4, -1.2, 0, 1.2, 2.4].forEach(y => rs.forEach(r => {
+      const pts = []; for (let k = 0; k <= 96; k++) { const a = -2 * Math.PI * k / 96; pts.push([r * Math.cos(a), y, r * Math.sin(a)]); }
+      lines.push(pts);
+    }));
+  } else if (S.src === 'sol') {
+    // Ống dây vẽ theo kiểu hình sách giáo khoa: trong lòng là các đường thẳng song song cách đều,
+    // ra khỏi hai đầu thì vòng lại thành các hình bầu dục lồng nhau ôm quanh ống; đường gần trục tỏa ra xa
+    const R = GEO.R_SOL, Lh = GEO.L_SOL / 2, nIn = 2 + lv, flat = [];
+    const bez = (p0, p1, p2, p3, n, out) => { for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t;
+      out.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]); } };
+    flat.push({ pts: Array.from({ length: 121 }, (_, i) => [-GEO.BOUND + 2 * GEO.BOUND * i / 120, 0]), closed: false });   // đường trên trục
+    for (let k = 1; k <= nIn; k++) {
+      const r = R * 0.86 * k / nIn, s = 1 - (k - 1) / nIn;          // s lớn: đường gần trục → vòng to
+      if (k === 1) {   // đường gần trục: ra khỏi đầu ống thì tỏa xa (không khép trong tấm bìa)
+        const e = r * 2.6, pts = [[-6.4, e]]; bez([-6.4, e], [-4.6, r * 1.7], [-3.2, r], [-Lh, r], 40, pts);
+        for (let i = 1; i <= 40; i++) pts.push([-Lh + 2 * Lh * i / 40, r]);
+        bez([Lh, r], [3.2, r], [4.6, r * 1.7], [6.4, e], 40, pts);
+        flat.push({ pts, closed: false }); continue;
+      }
+      const A = 0.7 + 2.3 * s, B = R * 1.35 + 3.6 * s, pts = [];
+      for (let i = 0; i <= 40; i++) pts.push([-Lh + 2 * Lh * i / 40, r]);                         // trong lòng: thẳng, song song
+      bez([Lh, r], [Lh + 1.35 * A, r + 0.05], [Lh + 0.95 * A, B], [0, B], 60, pts);               // vòng ra đầu phải, lên đỉnh
+      bez([0, B], [-Lh - 0.95 * A, B], [-Lh - 1.35 * A, r + 0.05], [-Lh, r], 60, pts);            // vòng về đầu trái
+      flat.push({ pts, closed: true });
+    }
+    buildSegs(); const dir = fieldRaw(0, 0, 0)[0] >= 0 ? 1 : -1;   // chiều trong lòng ống theo chiều dòng điện
+    const phis = [0, 180, 90, 270].concat(lv >= 3 ? [45, 135, 225, 315] : []);
+    for (const { pts } of flat) for (const ph of phis) {
+      if (pts === flat[0].pts && ph !== 0) continue;   // đường trên trục chỉ cần một lần
+      const c = Math.cos(ph * deg), sn = Math.sin(ph * deg);
+      let p3 = pts.map(([x, rho]) => [x, rho * sn, rho * c]);
+      if (dir < 0) p3 = p3.reverse();
+      lines.push(p3);
+    }
+  } else {
+    const R = S.src === 'loop' ? GEO.R_LOOP : GEO.R_SOL;
+    const nr = (S.src === 'sol' ? 2 : 1) + lv, fr = [], fmax = S.src === 'sol' ? 0.78 : 0.82; for (let k = 1; k <= nr; k++) fr.push(R * fmax * k / nr);   // ống dây: không gieo sát vòng dây
+    const plan = [[[90, 270], fr], [[0, 180], fr.filter((_, k) => k % 2 === (nr % 2 ? 0 : 1))], [[45, 135, 225, 315], lv >= 3 ? fr.filter((_, k) => k % 2 === 1) : []]];
+    const seeds = [[0, 0, 0]];
+    plan.forEach(([phis, rs]) => phis.forEach(ph => rs.forEach(f => seeds.push([0, f * Math.cos(ph * deg) * (S.src === 'loop' ? 1 : 1), f * Math.sin(ph * deg)]))));
+    for (const sd of seeds) {
+      const F = trace(sd, 1, null, 1400, 0.045);
+      if (F.closed) { lines.push(F.pts); continue; }
+      const Bk = trace(sd, -1, null, 1400, 0.045);
+      lines.push(Bk.pts.slice(1).reverse().concat(F.pts));
+    }
+    void R;
+  }
+  CACHE[key] = lines;
+  return lines;
+}
+
+/* ================= GIAO DIỆN ================= */
+const INFO = {
+  pair: { t: 'Hai nam châm', get p() { return S.pair === 'attract'
+    ? 'Hai cực khác tên đặt gần nhau thì hút nhau. Đường sức đi thẳng từ cực Bắc (N) của nam châm này sang cực Nam (S) của nam châm kia, dày đặc ở khe giữa.'
+    : 'Hai cực cùng tên đặt gần nhau thì đẩy nhau. Đường sức hai bên ép vào nhau rồi uốn cong ra xa; ở chính giữa có một điểm từ trường gần như bằng không.'; } },
+  earth: { t: 'Từ trường Trái Đất', p: 'Trái Đất giống một nam châm thẳng khổng lồ: cực Nam địa từ nằm gần cực Bắc địa lí, nên cực Bắc của kim nam châm chỉ về phía Bắc. Trục từ lệch khoảng 11° so với trục quay của Trái Đất.' },
+  bar: { t: 'Nam châm thẳng', p: 'Bên ngoài nam châm, đường sức từ đi ra từ cực Bắc (N) và đi vào cực Nam (S). Đường sức dày nhất ở hai cực, đó là nơi từ trường mạnh nhất. Cực Bắc của kim nam châm luôn chỉ theo chiều đường sức.' },
+  u: { t: 'Nam châm chữ U', p: 'Đường sức đi ra từ cực Bắc (N) và đi vào cực Nam (S). Ở khoảng giữa hai cực, đường sức gần như song song và cách đều nhau: từ trường ở đó gần như đều.' },
+  wire: { t: 'Dòng điện thẳng dài', p: 'Đường sức là những đường tròn đồng tâm nằm trong mặt phẳng vuông góc với dây. Quy tắc nắm tay phải: ngón cái chỉ chiều dòng điện, các ngón khum lại chỉ chiều đường sức.',
+    f: 'B = 2·10<sup>−7</sup> · <span>I</span> / <span>r</span><small>r: khoảng cách từ dây đến điểm xét (m)</small>' },
+  loop: { t: 'Khung dây tròn', p: 'Đường sức qua tâm khung là đường thẳng, càng xa tâm càng cong. Khum bàn tay phải theo chiều dòng điện, ngón cái choãi ra chỉ chiều đường sức qua tâm. Mặt Bắc là mặt đường sức đi ra.',
+    f: 'B = 2π·10<sup>−7</sup> · N·I / R<small>R = 2 cm: bán kính khung dây</small>' },
+  sol: { t: 'Ống dây', p: 'Trong lòng ống dây, đường sức gần như song song và cách đều: từ trường đều. Bên ngoài, đường sức giống nam châm thẳng. Khum tay phải theo chiều dòng điện, ngón cái chỉ chiều đường sức trong lòng ống.',
+    f: 'B = 4π·10<sup>−7</sup> · (N / ℓ) · I<small>ℓ = 4,4 cm: chiều dài ống dây</small>' }
+};
+const isCurrent = () => S.cat === 'current';
+function fmtB(T) {
+  const uT = T * 1e6;
+  if (uT >= 1000) return [(uT / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2, minimumFractionDigits: 2 }), 'mT'];
+  return [uT.toLocaleString('vi-VN', { maximumFractionDigits: uT < 10 ? 2 : 1 }), 'µT'];
+}
+let lastHud = '';
+function updateHud(Braw) {
+  let html = `<div class="hud-title">${INFO[S.src].t}</div>`;
+  const row = (cls, sym, val, unit) => `<div class="hud-row ${cls}"><span class="sym">${sym}</span><span class="val">${val}</span><span class="unit">${unit}</span></div>`;
+  if (isCurrent()) {
+    const Ion = S.k ? S.I : 0;
+    html += row('q-I', 'I', Ion.toLocaleString('vi-VN'), 'A');
+    if (S.src === 'wire') {
+      const r = Math.max(0.2, Math.hypot(S.cx, S.cz));
+      const [v, u] = fmtB(2e-7 * Ion / (r / 100));
+      html += row('q-r', 'r', r.toLocaleString('vi-VN', { maximumFractionDigits: 1, minimumFractionDigits: 1 }), 'cm (tới kim)');
+      html += row('q-B', 'B', v, u + ' tại kim');
+    } else if (S.src === 'loop') {
+      const [v, u] = fmtB(2 * Math.PI * 1e-7 * S.N.loop * Ion / 0.02);
+      html += row('q-N', 'N', S.N.loop, 'vòng'); html += row('q-B', 'B', v, u + ' tại tâm');
+    } else {
+      const [v, u] = fmtB(4 * Math.PI * 1e-7 * (S.N.sol / (GEO.L_SOL / 100)) * Ion);
+      html += row('q-N', 'N', S.N.sol, 'vòng'); html += row('q-B', 'B', v, u + ' trong lòng');
+    }
+  }
+  html += `<div class="meter">Độ mạnh từ trường tại kim nam châm<div class="bar"><div class="fill" id="meterFill"></div></div></div>`;
+  if (html !== lastHud) { $('hud').innerHTML = html; lastHud = html; }
+  // thanh đo: thang log
+  const m = Math.hypot(Braw[0], Braw[1], Braw[2]);
+  const ref = S.src === 'pair' ? 0.6 : S.src === 'earth' ? 0.08 : S.src === 'bar' ? 0.6 : S.src === 'u' ? 0.8 : S.src === 'wire' ? 1.0 : S.src === 'loop' ? Math.PI * S.N.loop : 3.1 * S.N.sol / 4;
+  const sc = isCurrent() ? m * S.I / 5 : m;
+  const f = clamp(0.62 + 0.3 * Math.log10(sc / ref + 1e-9), 0.03, 1);
+  const el = $('meterFill'); if (el) el.style.width = (f * 100).toFixed(1) + '%';
+}
+function updatePanel() {
+  document.querySelectorAll('.page-btn').forEach(b => b.setAttribute('aria-current', b.dataset.cat === S.cat ? 'page' : 'false'));
+  $('segMagnet').hidden = S.cat !== 'magnet'; $('segCurrent').hidden = S.cat !== 'current';
+  document.querySelectorAll('.src-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.src === S.src)));
+  $('ctrlI').hidden = !isCurrent();
+  $('ctrlN').hidden = !(S.src === 'loop' || S.src === 'sol');
+  if (S.src === 'loop') { $('sN').min = 1; $('sN').max = 10; $('sN').value = S.N.loop; $('oN').textContent = S.N.loop; }
+  if (S.src === 'sol') { $('sN').min = 5; $('sN').max = 20; $('sN').value = S.N.sol; $('oN').textContent = S.N.sol; }
+  $('flipBtn').textContent = isCurrent() ? 'Đảo chiều dòng điện' : 'Đảo cực nam châm';
+  $('flipBtn').hidden = S.src === 'earth';
+  $('kBtn').hidden = !isCurrent(); updateK();
+  $('handChip').hidden = true;   // đã bỏ phần bàn tay theo yêu cầu
+  $('segPair').hidden = S.src !== 'pair';
+  document.querySelectorAll('.opt-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pair === S.pair)));
+  const inf = INFO[S.src];
+  void inf;
+  lastHud = ''; updateHud([0, 0, 0]);
+}
+
+/* ================= MÔ HÌNH 3D ================= */
+let api = null;
+function init3D() {
+  const stage = $('stage'), canvas = $('scene');
+  const col = h => new THREE.Color(h).convertSRGBToLinear();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(2, Math.max(window.devicePixelRatio || 1, 1.5)));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const ANISO = renderer.capabilities.getMaxAnisotropy();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+  // Nền phòng tối vẽ trong cảnh (để hiệu ứng phát sáng giữ đúng màu nền)
+  const bgc = document.createElement('canvas'); bgc.width = 64; bgc.height = 512; const bgx = bgc.getContext('2d');
+  const bgg = bgx.createLinearGradient(0, 0, 0, 512); bgg.addColorStop(0, '#3a4f5d'); bgg.addColorStop(0.55, '#22313a'); bgg.addColorStop(1, '#10181d');
+  bgx.fillStyle = bgg; bgx.fillRect(0, 0, 64, 512);
+  const bgTex = new THREE.CanvasTexture(bgc); bgTex.encoding = THREE.sRGBEncoding; scene.background = bgTex;
+  scene.fog = new THREE.FogExp2(0x1b2830, 0.012);   // xa mờ dần, tăng cảm giác chiều sâu
+  // Hiệu ứng phát sáng (bloom) + nén sáng ACES cho ảnh cuối
+  let composer = null, bloom = null;
+  try {
+    if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass && THREE.ShaderPass) {
+      // khung hình nội bộ: khử răng cưa (MSAA) + dải sáng rộng (HalfFloat) để quầng sáng mịn
+      const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const rtOpts = { format: THREE.RGBAFormat, type: THREE.HalfFloatType };
+      const rt = (renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget) ? new THREE.WebGLMultisampleRenderTarget(sz.x || 1, sz.y || 1, rtOpts) : new THREE.WebGLRenderTarget(sz.x || 1, sz.y || 1, rtOpts);
+      if ('samples' in rt) rt.samples = 4;
+      composer = new THREE.EffectComposer(renderer, rt);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.addPass(new THREE.RenderPass(scene, camera));
+      bloom = new THREE.UnrealBloomPass(new THREE.Vector2(512, 512), 0.38, 0.35, 1.0);
+      composer.addPass(bloom);
+      composer.addPass(new THREE.ShaderPass({
+        uniforms: { tDiffuse: { value: null }, exposure: { value: 0.95 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D tDiffuse; uniform float exposure; varying vec2 vUv;' +
+          'vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }' +
+          'void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 m = aces(c.rgb * exposure); gl_FragColor = vec4(pow(m, vec3(1.0/2.2)), 1.0); }'
+      }));
+    }
+  } catch (err) { console.warn('Không bật được hiệu ứng phát sáng', err); composer = null; }
+
+  // Môi trường phản chiếu
+  const pmrem = new THREE.PMREMGenerator(renderer), env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.BoxGeometry(30, 14, 30), new THREE.MeshBasicMaterial({ color: 0x3a4a55, side: THREE.BackSide })));
+  const panel = (w, h, x, y, z, rx, ry, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); env.add(m); };
+  panel(3, 12, -4, 6.9, 0, Math.PI / 2, 0, 7); panel(3, 12, 4, 6.9, 0, Math.PI / 2, 0, 7); panel(10, 5, -14.9, 2, 3, 0, Math.PI / 2, 3);
+  scene.environment = pmrem.fromScene(env, 0.035).texture;
+  scene.add(new THREE.HemisphereLight(0xe4edf3, 0x2a2622, 0.45));
+  const sun = new THREE.DirectionalLight(0xfff6ea, 1.4); sun.position.set(5, 12, 7); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 }); sun.shadow.bias = -0.0004;
+  scene.add(sun);
+
+  const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const tex = c => { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = ANISO; return t; };
+
+  // Tấm bìa trong suốt (mặt phẳng y = 0) có lưới mờ
+  const gc = mkCanvas(1024, 1024), g = gc.getContext('2d');
+  g.strokeStyle = 'rgba(255,255,255,0.10)'; g.lineWidth = 2;
+  for (let i = 0; i <= 1024; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke(); }
+  g.globalCompositeOperation = 'destination-in';
+  const rg = g.createRadialGradient(512, 512, 300, 512, 512, 512); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 1024, 1024);
+  const sheet = new THREE.Mesh(new THREE.CircleGeometry(6.2, 128), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.09, roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
+  sheet.rotation.x = -Math.PI / 2; sheet.receiveShadow = true; sheet.renderOrder = 2; scene.add(sheet);
+  const grid = new THREE.Mesh(new THREE.CircleGeometry(6.2, 128), new THREE.MeshBasicMaterial({ map: tex(gc), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  grid.rotation.x = -Math.PI / 2; grid.position.y = 0.002; grid.renderOrder = 3; scene.add(grid);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.02, 8, 160), new THREE.MeshBasicMaterial({ color: 0x9fb4c2, transparent: true, opacity: 0.35 }));
+  rim.rotation.x = Math.PI / 2; scene.add(rim);
+  const rimGlow = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.08, 8, 160), new THREE.MeshBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  rimGlow.rotation.x = Math.PI / 2; scene.add(rimGlow);
+  // Bàn thí nghiệm bên dưới tạo chiều sâu
+  const bc = mkCanvas(512, 512), bx = bc.getContext('2d'); bx.fillStyle = '#2a3037'; bx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9000; i++) { const v = 35 + Math.random() * 40 | 0; bx.fillStyle = `rgba(${v},${v + 4},${v + 8},.5)`; bx.fillRect(Math.random() * 512, Math.random() * 512, 1.5, 1.5); }
+  const bt = tex(bc); bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(4, 3);
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(18, 0.4, 13), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.55, metalness: 0.05 }));
+  bench.position.y = -3.75; bench.receiveShadow = true; scene.add(bench);   // bàn chỉ hiện ở phần Dòng điện
+  const acrylic = new THREE.MeshPhysicalMaterial({ color: 0xdfefff, transparent: true, opacity: 0.25, roughness: 0.05, clearcoat: 1, depthWrite: false });
+  const envLab = [sheet, grid, rim, rimGlow], benchObjs = [bench];
+  [45, 135, 225, 315].forEach(a => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.55, 16), acrylic); p.position.set(5.3 * Math.cos(a * Math.PI / 180), -1.78, 5.3 * Math.sin(a * Math.PI / 180)); scene.add(p); benchObjs.push(p); });
+  const glc = mkCanvas(128, 128), gx = glc.getContext('2d'), gr = gx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  gx.fillStyle = gr; gx.fillRect(0, 0, 128, 128);
+  const glowTex = new THREE.CanvasTexture(glc);
+  const dustGeo = new THREE.BufferGeometry(), dp = new Float32Array(350 * 3);
+  for (let i = 0; i < 350; i++) { const r = 4 + Math.random() * 7, a = Math.random() * Math.PI * 2, y = (Math.random() - 0.4) * 8; dp.set([r * Math.cos(a), y, r * Math.sin(a)], i * 3); }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.07, map: glowTex, color: 0x9fd8ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  scene.add(dust);
+  // Không gian vũ trụ (chỉ hiện khi xem Trái Đất): sao và Mặt Trời ở góc trên bên trái như ảnh mẫu
+  const starGeo = new THREE.BufferGeometry(), sp = new Float32Array(1800 * 3);
+  for (let i = 0; i < 1800; i++) { const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, r = 70 + Math.random() * 20, q = Math.sqrt(1 - u * u); sp.set([r * q * Math.cos(th), r * u, r * q * Math.sin(th)], i * 3); }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.35, map: glowTex, color: 0xdfe8ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+  stars.visible = false; scene.add(stars);
+  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(1, 0.88, 0.45).multiplyScalar(1.4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+  sunSprite.scale.set(9, 9, 1); sunSprite.position.set(-30, 18, -22); sunSprite.visible = false; scene.add(sunSprite);
+
+  // Vật liệu
+  const red = new THREE.MeshPhysicalMaterial({ color: col(0xc8160c), roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.18, emissive: col(0x8a0a04), emissiveIntensity: 0.22, envMapIntensity: 0.75 });
+  const blue = new THREE.MeshPhysicalMaterial({ color: col(0x0f43c4), roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.18, emissive: col(0x062a8a), emissiveIntensity: 0.22, envMapIntensity: 0.75 });
+  // Đèn rọi chiếu sáng nguồn từ trường ở giữa cho nổi khối
+  const spot = new THREE.SpotLight(0xffffff, 0.6, 22, 0.42, 0.65, 1.2); spot.position.set(2.5, 8.5, 6.5); scene.add(spot, spot.target);
+  const plasticMat = new THREE.MeshPhysicalMaterial({ color: col(0x2d3238), roughness: 0.45, clearcoat: 0.4 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: col(0xc5ccd2), metalness: 1, roughness: 0.25 });
+  const copper = new THREE.MeshPhysicalMaterial({ color: col(0xd08050), metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.15 });
+  const label = (ch, bg) => { const c = mkCanvas(256, 256), x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = '#fff'; x.font = '800 170px "Be Vietnam Pro", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, 128, 140); return tex(c); };
+  const sprite = (ch, bg) => { const c = mkCanvas(256, 256), x = c.getContext('2d');
+    x.fillStyle = bg; x.beginPath(); x.arc(128, 128, 110, 0, Math.PI * 2); x.fill(); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 10; x.stroke();
+    x.fillStyle = '#fff'; x.font = '800 140px "Be Vietnam Pro", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, 128, 138);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), depthTest: false })); s.scale.set(0.5, 0.5, 1); s.renderOrder = 20; return s; };
+
+  const srcGroup = new THREE.Group(); scene.add(srcGroup);
+  const lineGroup = new THREE.Group(); scene.add(lineGroup);
+  const disposeGroup = grp => { while (grp.children.length) { const o = grp.children.pop(); o.traverse(n => { if (n.geometry) n.geometry.dispose(); }); } };
+
+  // Mũi tên chạy dọc dây dẫn chỉ chiều dòng điện
+  const curArrows = new THREE.InstancedMesh(new THREE.ConeGeometry(0.1, 0.28, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4d3d).multiplyScalar(1.1), toneMapped: false }), 64);
+  curArrows.count = 0; scene.add(curArrows);
+  let curPath = null, curCount = 0;
+
+  let earthSpin = null, earthClouds = null, earthKim = null, switchParts = [], bladeObj = null, fieldAmp = 1, reveal = null, sparkPos = null;
+  const brassK = new THREE.MeshStandardMaterial({ color: 0xd2a64c, metalness: 1, roughness: 0.25 });
+  // Ánh sáng màu tỏa ra từ hai cực nam châm
+  const lightN = new THREE.PointLight(0xff4a3a, 0, 4.2, 2), lightS = new THREE.PointLight(0x3a7bff, 0, 4.2, 2); scene.add(lightN, lightS);
+  function poleLights(nx, ny, nz, sx, sy, sz) { lightN.position.set(nx, ny + 0.5, nz); lightS.position.set(sx, sy + 0.5, sz); lightN.intensity = 1.0; lightS.intensity = 1.0; }
+  function buildSource() {
+    disposeGroup(srcGroup);
+    lightN.intensity = 0; lightS.intensity = 0; earthSpin = null; earthClouds = null; earthKim = null; switchParts = []; bladeObj = null; sparkPos = null;
+    setEarthEnv(S.src === 'earth');
+    const sgn = S.sign; curPath = null; curCount = 0;
+      const rbox = (w, hh, dd, b) => { const sh = new THREE.Shape(), x0 = -(w / 2 - b), y0 = -(hh / 2 - b), x1 = w / 2 - b, y1 = hh / 2 - b, r = 0.02;
+        sh.moveTo(x0 + r, y0); sh.lineTo(x1 - r, y0); sh.quadraticCurveTo(x1, y0, x1, y0 + r); sh.lineTo(x1, y1 - r); sh.quadraticCurveTo(x1, y1, x1 - r, y1);
+        sh.lineTo(x0 + r, y1); sh.quadraticCurveTo(x0, y1, x0, y1 - r); sh.lineTo(x0, y0 + r); sh.quadraticCurveTo(x0, y0, x0 + r, y0);
+        const g2 = new THREE.ExtrudeGeometry(sh, { depth: dd - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 6 }); g2.center(); return g2; };
+      // Nhãn cực: tấm trắng bo góc, chữ đậm cùng màu cực (N đỏ, S xanh) cho dễ nhìn từ xa
+      const decal = (ch, x, y, z, rx, ry, size = 0.4) => { const c = mkCanvas(256, 256), cx = c.getContext('2d');
+        cx.fillStyle = '#ffffff'; cx.beginPath(); if (cx.roundRect) cx.roundRect(12, 12, 232, 232, 48); else cx.rect(12, 12, 232, 232); cx.fill();
+        cx.font = '900 200px "Be Vietnam Pro", Arial, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        cx.fillStyle = ch === 'N' ? '#c8160c' : '#0f43c4'; cx.fillText(ch, 128, 140);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, color: 0xdedede, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); srcGroup.add(m); };
+    const barMag = (cx, len, nRight) => {   // nam châm thẳng: nửa phải là N nếu nRight
+      [1, -1].forEach(side => { const isN = (side > 0) === nRight, x = cx + side * len / 4;
+        const b = new THREE.Mesh(rbox(len / 2, 0.5, 0.5, 0.05), isN ? red : blue); b.position.x = x; b.castShadow = true; srcGroup.add(b);
+        const L = isN ? 'N' : 'S'; decal(L, x, 0.253, 0, -Math.PI / 2, 0); decal(L, x, 0, 0.253, 0, 0); decal(L, x, 0, -0.253, 0, Math.PI); });
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.52), new THREE.MeshStandardMaterial({ color: 0xcfd6dc, metalness: 1, roughness: 0.25 })); band.position.x = cx; srcGroup.add(band); };
+    // Pin và dây nối khép kín mạch (cực + màu đỏ)
+    const battery = (x, y, z, rotY) => { const g2 = new THREE.Group(); g2.position.set(x, y, z); g2.rotation.y = rotY;
+      const pos = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 32), new THREE.MeshPhysicalMaterial({ color: col(0xd8352a), roughness: 0.3, clearcoat: 0.8 }));
+      pos.rotation.z = Math.PI / 2; pos.position.x = -0.3; g2.add(pos);
+      const neg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 32), new THREE.MeshPhysicalMaterial({ color: col(0x24292f), roughness: 0.35, clearcoat: 0.6 }));
+      neg.rotation.z = Math.PI / 2; neg.position.x = 0.3; g2.add(neg);
+      const nub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 20), new THREE.MeshStandardMaterial({ color: 0xd9dde1, metalness: 1, roughness: 0.2 }));
+      nub.rotation.z = Math.PI / 2; nub.position.x = -0.64; g2.add(nub);
+      const plus = sprite('+', '#d8352a'); plus.scale.set(0.3, 0.3, 1); plus.position.set(-0.3, 0.42, 0); g2.add(plus);
+      const minus = sprite('−', '#24292f'); minus.scale.set(0.3, 0.3, 1); minus.position.set(0.3, 0.42, 0); g2.add(minus);
+      g2.traverse(n => { if (n.isMesh) n.castShadow = true; }); g2.userData.circuit = true; srcGroup.add(g2); };
+    const knife = (x, y, z, rotY) => { const g2 = new THREE.Group(); g2.position.set(x, y, z); g2.rotation.y = rotY;
+      const base = new THREE.Mesh(rbox(0.9, 0.06, 0.34, 0.02), new THREE.MeshPhysicalMaterial({ color: col(0xf2efe6), roughness: 0.5, clearcoat: 0.3 })); base.position.y = 0.03; g2.add(base);
+      const post = px => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.12), brassK); p.position.set(px, 0.14, 0); g2.add(p); };
+      post(-0.33); post(0.33);
+      const blade = new THREE.Group(); blade.position.set(-0.33, 0.2, 0); g2.add(blade);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.025, 0.07), brassK); bar.position.x = 0.35; blade.add(bar);
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 16), new THREE.MeshPhysicalMaterial({ color: col(0x1b1d20), roughness: 0.4 })); grip.position.set(0.66, 0.11, 0); blade.add(grip);
+      const kl = sprite('K', '#2b3036'); kl.scale.set(0.3, 0.3, 1); kl.position.set(0, 0.55, 0); g2.add(kl);
+      g2.traverse(n => { if (n.isMesh) n.castShadow = true; }); g2.userData.circuit = true; srcGroup.add(g2);
+      switchParts = []; g2.traverse(n => { if (n.isMesh) switchParts.push(n); });
+      bladeObj = blade; blade.rotation.z = S.k ? 0 : 1.05; sparkPos = new THREE.Vector3(x + 0.33, y + 0.22, z); };
+    const lead = pts => { const cp = new THREE.CurvePath(); for (let k = 0; k < pts.length - 1; k++) cp.add(new THREE.LineCurve3(new THREE.Vector3(...pts[k]), new THREE.Vector3(...pts[k + 1])));
+      const m = new THREE.Mesh(new THREE.TubeGeometry(cp, pts.length * 24, 0.035, 8, false), copper); m.castShadow = true; m.userData.circuit = true; srcGroup.add(m); };
+    if (S.src === 'bar') {
+      const mk = (isN, x) => {
+        const b = new THREE.Mesh(rbox(1.5, 0.6, 0.6, 0.06), isN ? red : blue); b.position.x = x; b.castShadow = true; srcGroup.add(b);
+        const L = isN ? 'N' : 'S';
+        decal(L, x, 0.303, 0, -Math.PI / 2, 0); decal(L, x, 0, 0.303, 0, 0); decal(L, x, 0, -0.303, 0, Math.PI);
+        decal(L, x + (x > 0 ? 0.753 : -0.753), 0, 0, 0, x > 0 ? Math.PI / 2 : -Math.PI / 2);
+      };
+      mk(sgn > 0, 0.75); mk(sgn < 0, -0.75);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.62), new THREE.MeshStandardMaterial({ color: 0xcfd6dc, metalness: 1, roughness: 0.25 })); srcGroup.add(band);
+      poleLights(1.3 * sgn, 0, 0, -1.3 * sgn, 0, 0);
+    } else if (S.src === 'pair') {
+      barMag(-2.1 * 1, 2.4, sgn > 0);
+      barMag(2.1, 2.4, S.pair === 'attract' ? sgn > 0 : sgn < 0);
+    } else if (S.src === 'earth') {
+      const ec = mkCanvas(2048, 1024), e = ec.getContext('2d');
+      const og = e.createLinearGradient(0, 0, 0, 1024); og.addColorStop(0, '#0a2a66'); og.addColorStop(0.5, '#0f58b8'); og.addColorStop(1, '#0a2a66');
+      e.fillStyle = og; e.fillRect(0, 0, 2048, 1024);
+      const land = [
+        [[-168,66],[-140,70],[-100,72],[-80,70],[-62,58],[-55,50],[-66,44],[-76,35],[-81,25],[-97,26],[-97,18],[-88,15],[-80,8],[-84,10],[-105,20],[-115,30],[-125,40],[-125,49],[-135,58],[-150,60],[-165,62]],
+        [[-50,60],[-42,60],[-20,70],[-20,80],[-40,83],[-60,80],[-68,76],[-55,68]],
+        [[-80,8],[-60,10],[-50,0],[-35,-5],[-40,-22],[-48,-28],[-58,-38],[-65,-55],[-72,-50],[-73,-40],[-71,-18],[-80,-5]],
+        [[-10,36],[-9,43],[-2,48],[-5,58],[10,63],[20,70],[40,68],[60,70],[80,73],[110,76],[140,72],[170,68],[180,65],[160,58],[140,50],[135,35],[121,30],[120,22],[108,18],[105,10],[100,2],[98,15],[90,22],[80,10],[72,20],[60,25],[50,30],[44,12],[35,30],[28,36],[25,40],[12,44],[15,38],[5,43],[-5,36]],
+        [[-17,15],[-16,25],[-10,30],[-5,36],[10,37],[20,32],[32,31],[35,25],[43,12],[51,11],[40,-3],[40,-15],[35,-25],[20,-35],[15,-25],[12,-10],[8,4],[-8,5],[-15,10]],
+        [[113,-22],[122,-18],[130,-12],[137,-12],[143,-11],[153,-25],[150,-37],[140,-38],[130,-32],[115,-34]]];
+      const X = lo => (lo + 180) / 360 * 2048, Yc = la => (90 - la) / 180 * 1024;
+      // thềm lục địa nước nông sáng hơn, đất xanh đậm, sa mạc vàng nâu
+      e.save(); e.strokeStyle = 'rgba(64,170,230,0.55)'; e.lineWidth = 26; e.lineJoin = 'round';
+      land.forEach(pl => { e.beginPath(); pl.forEach(([lo, la], k) => k ? e.lineTo(X(lo), Yc(la)) : e.moveTo(X(lo), Yc(la))); e.closePath(); e.stroke(); }); e.restore();
+      e.fillStyle = '#23862f'; e.strokeStyle = '#155a1d'; e.lineWidth = 3; e.lineJoin = 'round';
+      land.forEach(pl => { e.beginPath(); pl.forEach(([lo, la], k) => k ? e.lineTo(X(lo), Yc(la)) : e.moveTo(X(lo), Yc(la))); e.closePath(); e.fill(); e.stroke(); });
+      // chỉ tô sa mạc, rừng bên trong lục địa
+      e.save(); e.beginPath(); land.forEach(pl => { pl.forEach(([lo, la], k) => k ? e.lineTo(X(lo), Yc(la)) : e.moveTo(X(lo), Yc(la))); e.closePath(); }); e.clip();
+      const blob = (lo, la, w, hh, rgb, a) => { e.save(); e.translate(X(lo), Yc(la)); e.scale(w / hh, 1);
+        const gd = e.createRadialGradient(0, 0, 0, 0, 0, hh * 1.4); gd.addColorStop(0, `rgba(${rgb},${a})`); gd.addColorStop(0.55, `rgba(${rgb},${a * 0.75})`); gd.addColorStop(1, `rgba(${rgb},0)`);
+        e.fillStyle = gd; e.beginPath(); e.arc(0, 0, hh * 1.4, 0, Math.PI * 2); e.fill(); e.restore(); };
+      // sa mạc Sahara, Ả Rập, Trung Á, Úc, Bắc Mỹ
+      [[0, 23, 150, 55], [45, 25, 70, 40], [70, 42, 90, 30], [133, -25, 70, 40], [-110, 33, 40, 25]].forEach(([lo, la, w, hh]) => blob(lo, la, w, hh, '201,156,78', 0.95));
+      // rừng rậm Amazon, Congo, Đông Nam Á, Siberia
+      [[-62, -5, 80, 45], [22, 0, 50, 35], [105, 15, 45, 30], [100, 60, 160, 35]].forEach(([lo, la, w, hh]) => blob(lo, la, w, hh, '8,70,22', 0.6));
+      e.restore();
+      e.fillStyle = '#eef3f6'; e.fillRect(0, Yc(-68), 2048, 1024 - Yc(-68)); e.fillRect(0, 0, 2048, Yc(80));
+      for (let k = 0; k < 90; k++) { e.fillStyle = 'rgba(255,255,255,0.07)'; e.beginPath(); e.ellipse(Math.random() * 2048, 120 + Math.random() * 780, 40 + Math.random() * 120, 10 + Math.random() * 24, 0, 0, Math.PI * 2); e.fill(); }
+      const tilt = new THREE.Group(); tilt.rotation.z = -EARTH_TILT; srcGroup.add(tilt);   // trục quay nghiêng 23,5°, Trái Đất tự quay quanh trục này
+      const rc = mkCanvas(1024, 512), rx = rc.getContext('2d'); rx.fillStyle = '#404040'; rx.fillRect(0, 0, 1024, 512);
+      rx.fillStyle = '#e0e0e0'; land.forEach(pl => { rx.beginPath(); pl.forEach(([lo, la], k) => k ? rx.lineTo(X(lo) / 2, Yc(la) / 2) : rx.moveTo(X(lo) / 2, Yc(la) / 2)); rx.closePath(); rx.fill(); });
+      const rTex = new THREE.CanvasTexture(rc);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH, 128, 96), new THREE.MeshStandardMaterial({ map: tex(ec), emissiveMap: tex(ec), emissive: 0xffffff, emissiveIntensity: 0.36, roughness: 1, roughnessMap: rTex, metalness: 0, envMapIntensity: 0.9 }));
+      globe.castShadow = true; tilt.add(globe); earthSpin = globe;
+      // quầng khí quyển sáng ở viền, mờ dần ra ngoài
+      const atm = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH * 1.13, 96, 64), new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+        vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec3 vN; void main(){ float k = pow(clamp(0.82 - dot(vN, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 3.0); gl_FragColor = vec4(0.32, 0.62, 1.0, 1.0) * k * 0.95; }'
+      }));
+      srcGroup.add(atm);
+      const rim2 = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH * 1.005, 96, 64), new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec3 vN; void main(){ float k = pow(1.0 - clamp(dot(vN, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 2.5); gl_FragColor = vec4(0.45, 0.75, 1.0, 1.0) * k * 0.4; }'
+      }));
+      tilt.add(rim2);
+      // lớp mây mềm, trôi nhanh hơn mặt đất một chút
+      const cc = mkCanvas(1024, 512), cx2 = cc.getContext('2d'); cx2.clearRect(0, 0, 1024, 512);
+      let cs = 11; const cr = () => (cs = (cs * 16807) % 2147483647) / 2147483647;
+      for (let k = 0; k < 260; k++) { const x = cr() * 1024, y = 40 + cr() * 432, r = 10 + cr() * 46, g3 = cx2.createRadialGradient(x, y, 0, x, y, r);
+        g3.addColorStop(0, 'rgba(255,255,255,0.55)'); g3.addColorStop(1, 'rgba(255,255,255,0)'); cx2.fillStyle = g3;
+        cx2.save(); cx2.translate(x, y); cx2.scale(1.8 + cr() * 1.5, 1); cx2.translate(-x, -y); cx2.beginPath(); cx2.arc(x, y, r, 0, Math.PI * 2); cx2.fill(); cx2.restore(); }
+      const clouds = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH * 1.018, 96, 64), new THREE.MeshStandardMaterial({ map: tex(cc), transparent: true, opacity: 0.3, depthWrite: false, roughness: 1 }));
+      tilt.add(clouds); earthClouds = clouds;
+      const G = new THREE.Vector3(...GAX), Mt = new THREE.Vector3(-EM[0], -EM[1], -EM[2]);
+      const rod = (dir, color, len, dashed) => { const g2 = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color, toneMapped: false });
+        const n = dashed ? 19 : 1, segL = dashed ? len / (2 * n - 1) : len;
+        for (let k = 0; k < n; k++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, segL, 10), mat); m.position.y = -len / 2 + segL / 2 + k * segL * 2; g2.add(m); }
+        g2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()); srcGroup.add(g2); };
+      rod(G, 0x3fdc6a, 6.6, false);   // trục quay (địa lí): xanh lá, nét liền
+      rod(Mt, 0xff4a3a, 6.6, true);   // trục từ: đỏ, nét đứt
+      // vòng mũi tên chỉ chiều tự quay ở hai đầu trục quay
+      [1, -1].forEach(s => { const g2 = new THREE.Group(); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.018, 8, 48, Math.PI * 1.6), new THREE.MeshBasicMaterial({ color: 0xe9edf0, toneMapped: false }));
+        ring.rotation.x = Math.PI / 2; g2.add(ring);
+        const ea = Math.PI * 1.6, tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 12), ring.material); tip.position.set(0.28 * Math.cos(ea), 0, 0.28 * Math.sin(ea)); tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(ea), 0, Math.cos(ea))); g2.add(tip);
+        g2.position.copy(G.clone().multiplyScalar(2.75 * s)); g2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), G); srcGroup.add(g2); });
+      const tag = (txt, bg, p, w = 2.1) => { const c = mkCanvas(640, 128), x = c.getContext('2d'); x.fillStyle = bg; x.beginPath(); x.roundRect ? x.roundRect(4, 4, 632, 120, 44) : x.rect(4, 4, 632, 120); x.fill();
+        x.fillStyle = '#fff'; x.font = '800 60px "Be Vietnam Pro", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 320, 68);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), depthTest: false })); s.scale.set(w, w * 0.2, 1); s.position.copy(p); s.renderOrder = 20; srcGroup.add(s); };
+      const side = new THREE.Vector3(1, 0, 0);
+      // nhãn đặt đúng phía của từng trục: ở trên trục từ lệch sang phải trục quay, ở dưới lệch sang trái
+      tag('Cực Bắc địa lí', 'rgba(30,140,70,.85)', G.clone().multiplyScalar(3.6).add(side.clone().multiplyScalar(-1.15)));
+      tag('Cực Nam địa lí', 'rgba(30,140,70,.85)', G.clone().multiplyScalar(-3.6).add(side.clone().multiplyScalar(1.15)));
+      tag('Cực Bắc địa từ', 'rgba(200,50,40,.85)', Mt.clone().multiplyScalar(3.6).add(side.clone().multiplyScalar(1.25)));
+      tag('Cực Nam địa từ', 'rgba(200,50,40,.85)', Mt.clone().multiplyScalar(-3.6).add(side.clone().multiplyScalar(-1.25)));
+      tag('11,5°', 'rgba(30,40,50,.8)', G.clone().add(Mt).normalize().multiplyScalar(2.55).add(new THREE.Vector3(0, 0.15, 0)), 0.9);
+      // kim la bàn vẽ đè lên quả địa cầu như hình mẫu: đầu đỏ (N) chỉ về phía Bắc
+      const kim = new THREE.Group(); kim.rotation.z = -MAG_TILT; srcGroup.add(kim);
+      const kHalf = (color, dir) => { const s = new THREE.Shape(); s.moveTo(-0.13, 0); s.lineTo(0, 1.05 * dir); s.lineTo(0.13, 0); s.closePath();
+        const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false, side: THREE.DoubleSide }));
+        m.renderOrder = 19; kim.add(m); };
+      kHalf(0xe0251a, 1); kHalf(0xf4f4f4, -1);
+      kim.onBeforeRender = () => {}; kim.userData.face = true;
+      earthKim = kim;
+
+    } else if (S.src === 'u') {
+      const nMat = sgn > 0 ? red : blue, sMat = sgn > 0 ? blue : red, H = 0.42;
+      [[0.75, nMat], [-0.75, sMat]].forEach(([z, m]) => { const g2 = new THREE.Mesh(rbox(2.25, H, 0.5, 0.045), m); g2.position.set(-0.075, 0, z); g2.castShadow = true; srcGroup.add(g2); });
+      const arc = (a0, a1, m) => { const s = new THREE.Shape(); const N = 40;
+        for (let k = 0; k <= N; k++) { const an = a0 + (a1 - a0) * k / N; const px = Math.cos(an), pz = Math.sin(an); k ? s.lineTo(1.0 * px, 1.0 * pz) : s.moveTo(1.0 * px, 1.0 * pz); }
+        for (let k = N; k >= 0; k--) { const an = a0 + (a1 - a0) * k / N; s.lineTo(0.5 * Math.cos(an), 0.5 * Math.sin(an)); }
+        const g3 = new THREE.ExtrudeGeometry(s, { depth: H - 0.09, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.03, bevelSegments: 4, curveSegments: 40 });
+        g3.rotateX(Math.PI / 2); g3.translate(0, (H - 0.09) / 2, 0);
+        const t = new THREE.Mesh(g3, m); t.position.x = -1.2; t.castShadow = true; srcGroup.add(t); };
+      arc(Math.PI / 2, Math.PI, nMat); arc(Math.PI, Math.PI * 1.5, sMat);
+      [[0.75, sgn > 0 ? 'N' : 'S'], [-0.75, sgn > 0 ? 'S' : 'N']].forEach(([z, L]) => {
+        decal(L, 0.62, H / 2 + 0.004, z, -Math.PI / 2, 0, 0.36);    // chữ trên mặt nhánh, gần đầu cực
+        decal(L, 1.054, 0, z, 0, Math.PI / 2, 0.32);                 // chữ ở mặt đầu cực
+      });
+      poleLights(1.2, 0, 0.75 * sgn, 1.2, 0, -0.75 * sgn);
+    } else if (S.src === 'wire') {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 6.4, 24), copper); w.castShadow = true; srcGroup.add(w);
+      curPath = u => [0, -3.1 + 6.2 * u, 0]; curCount = 7;
+      battery(3.1, -3.33, 0, sgn > 0 ? 0 : Math.PI);
+      lead([[0, -3.2, 0], [0, -3.45, 0], [0.92, -3.45, 0]]); lead([[1.58, -3.45, 0], [2.42, -3.45, 0]]);
+      lead([[3.78, -3.45, 0], [4.4, -3.45, 0], [4.4, 3.3, 0], [0, 3.3, 0], [0, 3.2, 0]]);
+      knife(1.25, -3.47, 0, 0);
+      const foot = new THREE.Mesh(rbox(0.9, 0.22, 0.9, 0.05), plasticMat); foot.position.set(0, -3.44, 0); foot.castShadow = true; foot.userData.circuit = true; srcGroup.add(foot);
+    } else if (S.src === 'loop') {
+      const R = GEO.R_LOOP, n = S.N.loop;
+      // khung dây hở ở đáy: hai đầu dây đi xuống nối vào mạch
+      const ZG = 0.14, GAP = 2 * Math.asin(ZG / R);
+      for (let i = 0; i < n; i++) { const tub = n > 1 ? 0.04 : 0.065, gg = new THREE.TorusGeometry(R, tub, 12, 160, 2 * Math.PI - GAP); gg.rotateZ(-Math.PI / 2 + GAP / 2); gg.rotateY(Math.PI / 2);
+        const t = new THREE.Mesh(gg, copper); t.position.x = (i - (n - 1) / 2) * 0.085; t.castShadow = true; srcGroup.add(t);
+        [-ZG, ZG].forEach(z => { const cap = new THREE.Mesh(new THREE.SphereGeometry(tub, 12, 8), copper); cap.position.set(t.position.x, -R * Math.cos(GAP / 2), z); srcGroup.add(cap); }); }
+      [-ZG, ZG].forEach(z => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 12), copper); l.position.set(0, -R - 0.7, z); srcGroup.add(l); });
+      curPath = u => { const ph = Math.PI + GAP / 2 + (2 * Math.PI - GAP) * (((u % 1) + 1) % 1); return [0, R * Math.cos(ph), R * Math.sin(ph)]; }; curCount = 9;
+      battery(2.2, -3.33, 0, sgn > 0 ? 0 : Math.PI);
+      lead([[0, -R - 1.4, -ZG], [0, -3.47, -ZG], [1.0, -3.47, -ZG], [1.0, -3.47, 0], [1.56, -3.47, 0]]);
+      lead([[0, -R - 1.4, ZG], [0, -3.47, ZG], [0, -3.47, 0.65], [1.25, -3.47, 0.65]]); lead([[1.91, -3.47, 0.65], [3.2, -3.47, 0.65], [3.2, -3.47, 0], [2.84, -3.47, 0]]);
+      knife(1.58, -3.49, 0.65, 0);
+      const stand = new THREE.Mesh(rbox(0.9, 0.32, 0.7, 0.05), plasticMat); stand.position.set(0, -3.39, 0); stand.castShadow = true; stand.userData.circuit = true; srcGroup.add(stand);
+      const c0 = fieldRaw(0, 0, 0)[0] * sgn;
+      const a = sprite(c0 > 0 ? 'N' : 'S', c0 > 0 ? '#d8352a' : '#2f6fd6'), b = sprite(c0 > 0 ? 'S' : 'N', c0 > 0 ? '#2f6fd6' : '#d8352a');
+      a.position.set(0.75, 0, 0); b.position.set(-0.75, 0, 0); srcGroup.add(a, b);
+    } else if (S.src === 'sol') {
+      const R = GEO.R_SOL, L = GEO.L_SOL, n = S.N.sol;
+      class Helix extends THREE.Curve { getPoint(t, o = new THREE.Vector3()) { return o.set(-L / 2 + L * t, R * Math.cos(2 * Math.PI * n * t), R * Math.sin(2 * Math.PI * n * t)); } }
+      const hx = new THREE.Mesh(new THREE.TubeGeometry(new Helix(), n * 48, 0.06, 10, false), copper); hx.castShadow = true; srcGroup.add(hx);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.08, R - 0.08, L + 0.2, 48, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+      core.rotation.z = Math.PI / 2; srcGroup.add(core);
+      [-1, 1].forEach(e => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 12), copper); l.position.set(e * L / 2, R + 0.6, 0); srcGroup.add(l); });
+      battery(0, R + 1.4, 0, sgn > 0 ? 0 : Math.PI);
+      lead([[-L / 2, R + 1.2, 0], [-L / 2, R + 1.4, 0], [-1.68, R + 1.4, 0]]); lead([[-1.02, R + 1.4, 0], [-0.68, R + 1.4, 0]]);
+      knife(-1.35, R + 1.38, 0, 0);
+      [-1.4, 1.4].forEach(x => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.55 - R - 0.12, 20), plasticMat); p.position.set(x, (-3.55 + (-R - 0.12)) / 2, 0); p.castShadow = true; p.userData.circuit = true; srcGroup.add(p);
+        const sad = new THREE.Mesh(rbox(0.34, 0.12, 0.7, 0.03), plasticMat); sad.position.set(x, -R - 0.12, 0); sad.userData.circuit = true; srcGroup.add(sad); });
+      lead([[L / 2, R + 1.2, 0], [L / 2, R + 1.4, 0], [0.68, R + 1.4, 0]]);
+      curPath = u => [-L / 2 + L * u, R * Math.cos(2 * Math.PI * n * u), R * Math.sin(2 * Math.PI * n * u)]; curCount = Math.min(60, n * 3);
+      const c0 = fieldRaw(0, 0, 0)[0] * sgn;
+      const a = sprite(c0 > 0 ? 'N' : 'S', c0 > 0 ? '#d8352a' : '#2f6fd6'), b = sprite(c0 > 0 ? 'S' : 'N', c0 > 0 ? '#2f6fd6' : '#d8352a');
+      a.position.set(L / 2 + 0.55, 0, 0); b.position.set(-L / 2 - 0.55, 0, 0); srcGroup.add(a, b);
+    }
+    curArrows.count = curCount;
+  }
+
+  // Đường sức: lõi sáng + quầng sáng, mũi tên chạy theo chiều đường sức
+  const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.05, 1.05), vertexColors: true, toneMapped: false });
+  const LCOL_B = [new THREE.Color(0x2f6bff), new THREE.Color(0x35b8ff), new THREE.Color(0x7fe3ff), new THREE.Color(0xe9fbff)];
+  const LCOL_Y = [new THREE.Color(0xb88a12), new THREE.Color(0xf2c230), new THREE.Color(0xffe46b), new THREE.Color(0xfff6cf)];
+  const LCOL_2D = [new THREE.Color(0x8fd0ff), new THREE.Color(0xb6e4ff), new THREE.Color(0xdcf4ff), new THREE.Color(0xffffff)];   // 2D: nét sáng rõ trên nền tối
+  let LCOL = LCOL_B;
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x3aa0ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const glowMat2 = new THREE.MeshBasicMaterial({ color: 0x2f7fff, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const MAXA = 900;
+  const pulseGeo = new THREE.BufferGeometry(), pulsePos = new Float32Array(MAXA * 3);
+  pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePos, 3));
+  const pulses = new THREE.Points(pulseGeo, new THREE.PointsMaterial({ size: 0.36, map: glowTex, color: new THREE.Color(0x9fe6ff).multiplyScalar(1.15), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  pulses.frustumCulled = false; scene.add(pulses);
+  const cpGeo = new THREE.BufferGeometry(), cpPos = new Float32Array(128 * 3);
+  cpGeo.setAttribute('position', new THREE.BufferAttribute(cpPos, 3));
+  const cPulses = new THREE.Points(cpGeo, new THREE.PointsMaterial({ size: 0.5, map: glowTex, color: new THREE.Color(0xff6a4a).multiplyScalar(1.15), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  cPulses.frustumCulled = false; scene.add(cPulses);
+  const arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(0.088, 0.25, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd8f3ff).multiplyScalar(1.05), toneMapped: false }), MAXA);
+  arrows.count = 0; scene.add(arrows);
+  let LINES = [];   // {pts, cum, len, n}
+  function buildLines() {
+    disposeGroup(lineGroup);
+    let raw = computeLines();
+    if (S.sign < 0) raw = raw.map(l => l.slice().reverse());
+    const earthMode = S.src === 'earth';
+    LCOL = earthMode ? LCOL_Y : LCOL_B;   // 2D dùng cùng bảng màu với 3D
+    glowMat.color.set(earthMode ? 0xffc23a : 0x3aa0ff); glowMat2.color.set(earthMode ? 0xffa820 : 0x2f7fff);
+    arrows.material.color.copy(new THREE.Color(earthMode ? 0xfff1b8 : 0xd8f3ff).multiplyScalar(1.05));
+    pulses.material.color.copy(new THREE.Color(earthMode ? 0xffe28a : 0x9fe6ff).multiplyScalar(1.15));
+    LINES = [];
+    let total = 0;
+    const samp = [], tb3 = [0, 0, 0];
+    raw.forEach(l => { for (let i = 0; i < l.length; i += 6) { fieldRaw(l[i][0], l[i][1], l[i][2], tb3); samp.push(Math.log10(Math.hypot(tb3[0], tb3[1], tb3[2]) + 1e-9)); } });
+    samp.sort((a, b) => a - b); const bLo = samp[Math.floor(samp.length * 0.08)] || 0, bHi = samp[Math.floor(samp.length * 0.97)] || 1;
+    for (const pts of raw) {
+      if (pts.length < 3) continue;
+      const step = Math.max(1, Math.floor(pts.length / 320));
+      const sub = []; for (let i = 0; i < pts.length; i += step) sub.push(new THREE.Vector3(pts[i][0], pts[i][1], pts[i][2]));
+      const lastP = pts[pts.length - 1]; sub.push(new THREE.Vector3(lastP[0], lastP[1], lastP[2]));
+      if (sub.length < 3) continue;
+      const curve = new THREE.CatmullRomCurve3(sub, false, 'centripetal');
+      const segs = Math.min(700, sub.length * 2);
+      const TW = 1;   // nét đường sức 2D bằng 3D
+      const cg = new THREE.TubeGeometry(curve, segs, 0.017 * TW, 8, false);
+      { const cols = new Float32Array(cg.attributes.position.count * 3), tb2 = [0, 0, 0], cc = new THREE.Color(), P2 = new THREE.Vector3();
+        for (let i = 0; i <= segs; i++) { curve.getPointAt(i / segs, P2); fieldRaw(P2.x, P2.y, P2.z, tb2);
+          const f = clamp((Math.log10(Math.hypot(tb2[0], tb2[1], tb2[2]) + 1e-9) - bLo) / (bHi - bLo + 1e-9), 0, 1) * (LCOL.length - 1), a = Math.floor(f), b = Math.min(LCOL.length - 1, a + 1);
+          cc.copy(LCOL[a]).lerp(LCOL[b], f - a);
+          for (let j = 0; j <= 8; j++) { const v = i * 9 + j; cols[v * 3] = cc.r; cols[v * 3 + 1] = cc.g; cols[v * 3 + 2] = cc.b; } }
+        cg.setAttribute('color', new THREE.BufferAttribute(cols, 3)); }
+      const core = new THREE.Mesh(cg, coreMat);
+      const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, 0.05 * (TW > 1 ? 1.5 : 1), 10, false), glowMat); glow.renderOrder = 4;
+      const glow2 = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(8, segs >> 1), 0.12 * (TW > 1 ? 1.3 : 1), 8, false), glowMat2); glow2.renderOrder = 4;
+      lineGroup.add(core, glow, glow2);
+      const cum = [0]; for (let i = 1; i < sub.length; i++) cum.push(cum[i - 1] + sub[i].distanceTo(sub[i - 1]));
+      const len = cum[cum.length - 1];
+      const n0 = Math.max(1, Math.floor(len / 1.35)), n = total + n0 > MAXA ? 0 : n0;
+      let rmin = 0;
+      if (curPath) { rmin = 1e9; for (let i = 0; i < sub.length; i += 3) for (let u = 0; u < 1; u += 1 / 90) { const c = curPath(u); const d2 = (sub[i].x - c[0]) ** 2 + (sub[i].y - c[1]) ** 2 + (sub[i].z - c[2]) ** 2; if (d2 < rmin) rmin = d2; } rmin = Math.sqrt(rmin); }
+      const planar = S.src === 'earth' ? sub.every(p => Math.abs(p.z) < 0.08) : sub.every(p => Math.abs(p.y) < 0.08);
+      total += n; LINES.push({ pts: sub, cum, len, n, meshes: [core, glow, glow2], rmin, vis: true, planar });
+    }
+    arrows.count = total;
+    lineGroup.visible = S.opt.lines;
+  }
+
+  // Mạt sắt trên tấm bìa
+  const NF = 5600; const FC = new THREE.Color();
+  const filings = new THREE.InstancedMesh(new THREE.BoxGeometry(0.11, 0.012, 0.016), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.32 }), NF);
+  filings.visible = false; scene.add(filings);
+  const inside = (x, z) => {
+    if (S.src === 'bar') return Math.abs(x) < 1.58 && Math.abs(z) < 0.36;
+    if (S.src === 'pair') return Math.abs(z) < 0.31 && (Math.abs(x + 2.1) < 1.26 || Math.abs(x - 2.1) < 1.26);
+    if (S.src === 'earth') return Math.hypot(x, z) < R_EARTH + 0.04;
+    if (S.src === 'u') { if (x > -1.22 && x < 1.06 && Math.abs(z) > 0.47 && Math.abs(z) < 1.03) return true; const d = Math.hypot(x + 1.2, z); return x <= -1.2 && d > 0.47 && d < 1.03; }
+    if (S.src === 'wire') return Math.hypot(x, z) < 0.16;
+    if (S.src === 'loop') return Math.abs(x) < 0.12 + 0.05 * S.N.loop && Math.abs(Math.abs(z) - GEO.R_LOOP) < 0.12;
+    if (S.src === 'sol') return Math.abs(x) < GEO.L_SOL / 2 + 0.08 && Math.abs(Math.abs(z) - GEO.R_SOL) < 0.11;
+    return false;
+  };
+  let seedRand = 7; const rnd = () => (seedRand = (seedRand * 16807) % 2147483647) / 2147483647;
+  // Mạt sắt: rắc từ trên xuống, nằm lộn xộn, rồi "gõ nhẹ tấm bìa" để xoay dần theo đường sức
+  const FD = new Float32Array(NF * 8);   // x, z, góc đích, góc ban đầu, độ dài, nghiêng x, nghiêng z, trễ
+  let filN = 0, filAnim = null;
+  const FM = new THREE.Matrix4(), FQ = new THREE.Quaternion(), FP = new THREE.Vector3(), FS = new THREE.Vector3(), FE = new THREE.Euler(0, 0, 0, 'YXZ');
+  const smooth = t => t * t * (3 - 2 * t);
+  function poseFilings(now) {
+    const T = filAnim ? now - filAnim.t0 : 1e9;
+    for (let i = 0; i < filN; i++) {
+      const o = i * 8, dl = FD[o + 7];
+      const nf = filAnim && filAnim.noFall;
+      const tf = nf ? 1 : clamp((T - dl * 650) / 420, 0, 1);                                       // rơi xuống
+      const ta = nf ? clamp((T - dl * 380) / 1000, 0, 1) : clamp((T - 950 - dl * 450) / 1150, 0, 1);   // xoay theo từ trường
+      const fallY = (1 - tf * tf) * 1.8;
+      const jit = ta > 0 && ta < 1 ? Math.sin(T * 0.045 + i) * 0.22 * (1 - ta) : 0;
+      const yaw = FD[o + 3] + (FD[o + 2] - FD[o + 3]) * smooth(ta) + jit;
+      const spin = (1 - tf) * 3;
+      FE.set(FD[o + 5] + spin, yaw, FD[o + 6] + spin * 0.6); FQ.setFromEuler(FE);
+      FP.set(FD[o], 0.012 + fallY + (ta > 0 && ta < 1 ? Math.abs(Math.sin(T * 0.05 + i * 1.7)) * 0.02 * (1 - ta) : 0), FD[o + 1]);
+      FS.set(tf > 0 ? FD[o + 4] : 0.0001, 1, 1);
+      FM.compose(FP, FQ, FS); filings.setMatrixAt(i, FM);
+    }
+    filings.instanceMatrix.needsUpdate = true;
+    if (filAnim && T > (filAnim.noFall ? 1500 : 3300)) filAnim = null;
+  }
+  // Đóng khóa K khi đang có mạt sắt: các hạt rung nhẹ rồi xoay theo từ trường vừa xuất hiện
+  function realignFilings() {
+    if (!filN || !filings.visible) return;
+    const t = [0, 0, 0];
+    for (let i = 0; i < filN; i++) { const o = i * 8; fieldRaw(FD[o], 0, FD[o + 1], t);
+      FD[o + 3] = FD[o + 2]; FD[o + 2] = Math.atan2(-t[2], t[0]) + Math.sin(i * 12.9898) * 0.06; }
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    filAnim = reduce ? null : { t0: performance.now(), noFall: true };
+    poseFilings(performance.now());
+  }
+  function buildFilings(animate = false) {
+    seedRand = 7; const t = [0, 0, 0]; let k = 0; const noField = isCurrent() && !S.k;
+    for (let tries = 0; k < NF && tries < NF * 3; tries++) {
+      const r = 5.9 * Math.sqrt(rnd()), a = rnd() * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a);
+      if (inside(x, z)) continue;
+      fieldRaw(x, 0, z, t);
+      const o = k * 8;
+      const ga = Math.atan2(-t[2], t[0]) + (rnd() - 0.5) * 0.12;
+      FD[o] = x; FD[o + 1] = z; FD[o + 3] = rnd() * Math.PI * 2; FD[o + 2] = noField ? FD[o + 3] : ga;   // không có từ trường: mạt sắt nằm lộn xộn
+      FD[o + 4] = 0.55 + rnd() * 0.9; FD[o + 5] = (rnd() - 0.5) * 0.5; FD[o + 6] = (rnd() - 0.5) * 0.25; FD[o + 7] = rnd();
+      const v = 0.42 + rnd() * 0.4; FC.setRGB(v, v * 1.02, v * 1.06); filings.setColorAt(k, FC); k++;
+    }
+    filN = k; filings.count = k; if (filings.instanceColor) filings.instanceColor.needsUpdate = true;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    filAnim = animate && !reduce ? { t0: performance.now() } : null;
+    poseFilings(performance.now());
+    if (filAnim) showTip(noField ? 'Khóa K đang ngắt: không có từ trường nên mạt sắt nằm lộn xộn' : 'Rắc mạt sắt lên tấm bìa… gõ nhẹ để mạt sắt xếp theo đường sức', 3200);
+  }
+
+  // Bản đồ màu độ mạnh từ trường trên tấm bìa (xanh: yếu → đỏ: mạnh)
+  const HN = 170, heatC = mkCanvas(HN, HN), heatX = heatC.getContext('2d'), heatTex = tex(heatC);
+  heatTex.minFilter = THREE.LinearFilter;
+  const heatMesh = new THREE.Mesh(new THREE.CircleGeometry(6.2, 128), new THREE.MeshBasicMaterial({ map: heatTex, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = 0.006; heatMesh.renderOrder = 3; heatMesh.visible = false; scene.add(heatMesh);
+  const HCOL = [[61, 111, 224], [63, 198, 192], [230, 210, 60], [239, 122, 46], [224, 48, 42]];
+  function buildHeat() {
+    heatMesh.visible = S.opt.heat; if (!S.opt.heat) return;
+    const img = heatX.createImageData(HN, HN), vals = new Float32Array(HN * HN), t = [0, 0, 0], list = [];
+    for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) {
+      const x = (i + 0.5) / HN * 12.4 - 6.2, z = (j + 0.5) / HN * 12.4 - 6.2, k = j * HN + i;   // hàng trên của ảnh ứng với z âm
+      if (x * x + z * z > 6.2 * 6.2 || inside(x, z)) { vals[k] = NaN; continue; }
+      fieldRaw(x, 0, z, t); const v = Math.log10(Math.hypot(t[0], t[1], t[2]) + 1e-9); vals[k] = v; list.push(v);
+    }
+    list.sort((a, b) => a - b); const lo = list[Math.floor(list.length * 0.04)], hi = list[Math.floor(list.length * 0.985)];
+    for (let k = 0; k < vals.length; k++) { const p = k * 4; if (isNaN(vals[k])) { img.data[p + 3] = 0; continue; }
+      const f = clamp((vals[k] - lo) / (hi - lo + 1e-9), 0, 1) * (HCOL.length - 1), a = Math.floor(f), b = Math.min(HCOL.length - 1, a + 1), w = f - a;
+      for (let c = 0; c < 3; c++) img.data[p + c] = HCOL[a][c] * (1 - w) + HCOL[b][c] * w; img.data[p + 3] = 255; }
+    heatX.putImageData(img, 0, 0); heatTex.needsUpdate = true;
+  }
+
+  // Kim nam châm thử: kim thép mài nhiều mặt sơn đỏ (N) – xanh (S), đặt trên ổ đá quý và trục nhọn mạ crôm
+  const compass = new THREE.Group(); scene.add(compass);
+  const brassC = new THREE.MeshPhysicalMaterial({ color: col(0xd4a640), metalness: 1, roughness: 0.18, clearcoat: 0.7, clearcoatRoughness: 0.12 });
+  const chromeC = new THREE.MeshPhysicalMaterial({ color: col(0xe4e9ee), metalness: 1, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const shC = mkCanvas(256, 256), shx = shC.getContext('2d'), shg = shx.createRadialGradient(128, 128, 20, 128, 128, 128);
+  shg.addColorStop(0, 'rgba(0,0,0,0.55)'); shg.addColorStop(1, 'rgba(0,0,0,0)'); shx.fillStyle = shg; shx.fillRect(0, 0, 256, 256);
+  const shadowDisc = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.55), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shC), transparent: true, depthWrite: false }));
+  shadowDisc.rotation.x = -Math.PI / 2;
+  const base = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.25, 0], [0.27, 0.015], [0.27, 0.035], [0.24, 0.05], [0.12, 0.07], [0.05, 0.1], [0, 0.1]].map(([r, y]) => new THREE.Vector2(r, y)), 64), chromeC);
+  base.castShadow = true; compass.add(base);
+  const foot = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.012, 8, 48), new THREE.MeshStandardMaterial({ color: col(0x1a1c1f), roughness: 0.8 })); foot.rotation.x = Math.PI / 2; foot.position.y = 0.008; compass.add(foot);
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.02, 0.33, 20), chromeC); pin.position.y = 0.265; pin.castShadow = true; compass.add(pin);
+  const needle = new THREE.Group(); needle.position.y = 0.45; compass.add(needle);
+  shadowDisc.position.y = 0.006 - 0.45; needle.add(shadowDisc);   // bóng dài quay theo kim
+  // một nửa kim: khối chóp nhiều mặt (có gờ sống giữa) để bắt sáng lấp lánh
+  const halfGeo = dir => { const T = [0.68 * dir, 0, 0], A = [0, 0.05, 0], B = [0, -0.028, 0], C = [0, 0, 0.09], D = [0, 0, -0.09];
+    const tri = [T, A, C, T, C, B, T, B, D, T, D, A, A, D, B, A, B, C];
+    const g4 = new THREE.BufferGeometry(); g4.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3)); g4.computeVertexNormals(); return g4; };
+  const half = (color, dir, letter, bg) => {
+    const m = new THREE.Mesh(halfGeo(dir), new THREE.MeshPhysicalMaterial({ color: col(color), metalness: 0.35, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.04,
+      emissive: col(color), emissiveIntensity: 0.18, flatShading: true, side: THREE.DoubleSide }));
+    m.castShadow = true; needle.add(m);
+    const lbl = sprite(letter, bg); lbl.scale.set(0.17, 0.17, 1); lbl.position.set(0.44 * dir, 0.14, 0); lbl.renderOrder = 21; needle.add(lbl);   // nhãn luôn quay về phía người xem
+  };
+  half(0xe0251a, 1, 'N', '#d8352a'); half(0x1f5fd6, -1, 'S', '#2f6fd6');
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.06, 32), brassC); needle.add(boss);
+  const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 14), new THREE.MeshPhysicalMaterial({ color: col(0xc0102a), roughness: 0.05, transmission: 0, clearcoat: 1, emissive: col(0x5a0010), emissiveIntensity: 0.6 }));
+  jewel.position.y = 0.045; needle.add(jewel);   // ổ đá quý trên đỉnh trục
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 16), chromeC); finial.position.y = 0.08; needle.add(finial);
+  const hitZone = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.6, 24), new THREE.MeshBasicMaterial({ visible: false })); hitZone.position.y = 0.3; compass.add(hitZone);   // vùng bấm kéo rộng
+  const grabbables = [hitZone, base, pin, ...needle.children];
+  let nAng = 0, nVel = 0;
+
+  /* --- Camera xoay, kéo kim la bàn --- */
+  const orbit = { theta: 0.62, phi: 1.02, r: 15, target: new THREE.Vector3(0, 0, 0) };
+  let baseR = 15, zoom = 1, fly = null;   // baseR: khoảng cách vừa khít vùng trống; zoom: người dùng phóng to/thu nhỏ
+  const placeCamera = () => { const { theta, phi, r, target } = orbit; camera.position.set(target.x + r * Math.sin(phi) * Math.sin(theta), target.y + r * Math.cos(phi), target.z + r * Math.sin(phi) * Math.cos(theta)); camera.lookAt(target); };
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  const pointers = new Map(); let drag = null;
+  const aim = e => { const b = canvas.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, camera); };
+  const onCompass = e => { if (!compass.visible) return false; aim(e); return ray.intersectObjects(grabbables, false).length > 0; };
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    if (introIdx < INTRO.length) { stopIntro(); hideTip(); }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; drag = { type: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom }; return; }
+    if (switchParts.length && S.view === '3d') { aim(e); if (ray.intersectObjects(switchParts, false).length) { toggleK(); drag = null; return; } }
+    if (onCompass(e)) { drag = { type: 'compass' }; canvas.style.cursor = 'grabbing'; return; }
+    drag = { type: 'orbit', x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!drag) { if (e.pointerType === 'mouse') canvas.style.cursor = onCompass(e) ? 'grab' : 'default'; return; }
+    if (drag.type === 'compass') {
+      aim(e); if (ray.ray.intersectPlane(plane, hit)) { const r = Math.hypot(hit.x, hit.z), k = r > 5.4 ? 5.4 / r : 1; S.cx = hit.x * k; S.cz = hit.z * k; }
+    } else if (drag.type === 'orbit' && S.view === '3d') {
+      orbit.theta -= (e.clientX - drag.x) * 0.006; orbit.phi = clamp(orbit.phi - (e.clientY - drag.y) * 0.006, 0.12, 1.55);
+      drag.x = e.clientX; drag.y = e.clientY;
+    } else if (drag.type === 'pinch' && pointers.size === 2) {
+      const [a, b] = [...pointers.values()]; zoom = clamp(drag.z * drag.d / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), 0.4, 1.8); orbit.r = baseR * zoom;
+    }
+  });
+  const end = e => { pointers.delete(e.pointerId); if (pointers.size === 0) { drag = null; canvas.style.cursor = 'default'; } else if (drag && drag.type === 'pinch') { const [p] = [...pointers.values()]; drag = { type: 'orbit', x: p.x, y: p.y }; } };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * (1 + Math.sign(e.deltaY) * 0.08), 0.4, 1.8); orbit.r = baseR * zoom; }, { passive: false });
+
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    if (composer) { composer.setSize(w, h); bloom.resolution.set(w, h); }
+    const wide = getComputedStyle($('leftcol')).display !== 'contents';
+    // Vùng trống không bị khung che: rộng freeW, cao freeH
+    let freeW, freeH;
+    if (wide) {
+      const lw = $('leftcol').offsetWidth + 30, sw = 24;   // tên trường chỉ nằm trên cùng nên không chiếm chỗ: mô hình dịch sang phải, xa khỏi bảng điều khiển
+      stage.style.setProperty('--dock-h', '0px');
+      freeW = Math.max(120, w - lw - sw); freeH = h;
+      camera.fov = S.view === '2d' ? 14 : 36;
+      camera.setViewOffset(w, h, (sw - lw) / 2 + (isCurrent() ? 0 : w * 0.03), 0, w, h);   // phần Nam châm: dịch hình sang trái một chút cho hài hòa
+    } else {
+      const dh = $('dock').offsetHeight + 10; stage.style.setProperty('--dock-h', dh + 'px');
+      freeW = w; freeH = Math.max(120, h - dh - 90);
+      camera.fov = S.view === '2d' ? 16 : 44;
+      camera.setViewOffset(w, h, 0, dh * 0.5 - 30, w, h);
+    }
+    camera.updateProjectionMatrix();
+    const t = Math.tan(camera.fov * Math.PI / 360);
+    const half = Math.min(Math.atan(t * freeH / h), Math.atan(t * freeW / h));
+    const RS = S.src === 'earth' ? 9.8 : S.view === '2d' ? 6.5 : S.src === 'pair' ? 6.0 : 5.6;   // bán kính vùng cần thấy trọn (2D: cả tấm bìa)
+    baseR = RS / Math.sin(half);
+    if (!fly) orbit.r = baseR * zoom;
+  };
+  const ro = new ResizeObserver(resize); ro.observe(stage); ro.observe($('dock')); ro.observe($('side')); ro.observe($('leftcol')); resize();
+
+  /* --- Vòng lặp --- */
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const viewOK = L => S.view === '3d' || L.planar;
+  function applyView() { for (const L of LINES) L.meshes.forEach(m => { m.visible = L.vis && viewOK(L); }); }
+  // Hướng nhìn 2D: nhìn thẳng từ trên xuống tấm bìa; riêng Trái Đất nhìn thẳng vào mặt phẳng chứa hai trục
+  const view2D = () => S.src === 'earth' ? { th: 0, ph: Math.PI / 2 } : { th: 0, ph: 0.02 };
+  let saved3D = null;
+  function setViewMode(v) {
+    if (v === '2d') { if (S.view !== '2d') saved3D = { th: orbit.theta, ph: orbit.phi }; const t = view2D();
+      fly = { t0: performance.now(), r0: orbit.r, r1: orbit.r, th0: orbit.theta, th1: t.th + Math.round((orbit.theta - t.th) / (2 * Math.PI)) * 2 * Math.PI, ph0: orbit.phi, ph1: t.ph }; }
+    else { const t = saved3D || { th: 0.62, ph: 1.02 }; fly = { t0: performance.now(), r0: orbit.r, r1: orbit.r, th0: orbit.theta, th1: t.th, ph0: orbit.phi, ph1: t.ph }; }
+    S.view = v; buildLines(); applyView(); envUpdate(); resize(); if (fly) fly.r1 = baseR * zoom;
+  }
+  function flyIn() { if (reduceMotion) return; fly = { t0: performance.now(), r0: baseR * zoom * 1.45, r1: baseR * zoom, th0: orbit.theta - 0.5, th1: orbit.theta, ph0: Math.max(0.5, orbit.phi - 0.25), ph1: orbit.phi }; }
+  function envUpdate() {
+    const on2 = S.view === '2d', earth = S.src === 'earth';
+    benchObjs.forEach(o => { o.visible = !earth && isCurrent() && !on2; });
+    srcGroup.children.forEach(o => { if (o.userData.circuit) o.visible = !on2; });   // 2D: ẩn pin, khóa K, dây nối, chân đế   // nam châm: không bàn; dòng điện: có bàn; 2D: gọn sạch
+    dust.visible = !on2;
+    // 2D: hạ tấm bìa, lưới, bản đồ xuống dưới đường sức để không phủ mờ nét vẽ; bỏ sương mờ
+    sheet.material.opacity = on2 ? 0.14 : 0.09;
+    sheet.position.y = on2 ? -0.07 : 0; grid.position.y = on2 ? -0.065 : 0.002; heatMesh.position.y = on2 ? -0.06 : 0.006;
+    scene.fog.density = on2 ? 0 : (earth ? 0.004 : 0.012);
+    if (bloom) bloom.strength = 0.38;
+    pulses.material.size = on2 ? 0.4 : 0.36;
+  }
+  function setEarthEnv(on) {
+    envLab.forEach(o => { o.visible = !on; }); stars.visible = on; sunSprite.visible = on;
+    if (on) sun.position.set(-30, 18, -22); else sun.position.set(5, 12, 7);
+    sun.castShadow = !on;   // khung cảnh vũ trụ không cần tính bóng đổ: nhẹ máy, quay mượt hơn
+    envUpdate();
+  }
+  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(1, 0.85, 0.55).multiplyScalar(1.6), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  spark.visible = false; scene.add(spark);
+  const sparkLight = new THREE.PointLight(0xffd28a, 0, 3.5, 2); scene.add(sparkLight);
+  const SPK = 18, spkGeo = new THREE.BufferGeometry(), spkPos = new Float32Array(SPK * 3), spkVel = new Float32Array(SPK * 3);
+  spkGeo.setAttribute('position', new THREE.BufferAttribute(spkPos, 3));
+  const sparks = new THREE.Points(spkGeo, new THREE.PointsMaterial({ size: 0.09, map: glowTex, color: new THREE.Color(1, 0.8, 0.4).multiplyScalar(1.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  sparks.visible = false; sparks.frustumCulled = false; scene.add(sparks);
+  let sparkT = null;
+  function fireSpark() { if (!sparkPos) return; sparkT = performance.now(); spark.position.copy(sparkPos); sparkLight.position.copy(sparkPos);
+    for (let i = 0; i < SPK; i++) { spkPos.set([sparkPos.x, sparkPos.y, sparkPos.z], i * 3); const a = Math.random() * Math.PI * 2, u = Math.random();
+      spkVel.set([Math.cos(a) * (0.6 + u), 1.2 + Math.random() * 1.4, Math.sin(a) * (0.6 + u)], i * 3); } }
+  const AS2 = new THREE.Vector3(1.2, 1.2, 1.2);
+  const hand = new THREE.Group(); hand.visible = false; scene.add(hand);
+  {
+    const skin = new THREE.MeshPhysicalMaterial({ color: col(0xf0bf98), roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.6, emissive: col(0x3a1a0a), emissiveIntensity: 0.12 });
+    const nail = new THREE.MeshPhysicalMaterial({ color: col(0xf7d9cf), roughness: 0.25, clearcoat: 0.8 });
+    const rg = 0.3, pa = -0.6;   // bán kính nắm, góc đặt lòng bàn tay
+    const P = (r, th, y) => new THREE.Vector3(r * Math.cos(th), y, -r * Math.sin(th));   // góc tăng: chiều khum của ngón tay phải
+    [[0.25, 4.45, 0.098], [0.085, 4.6, 0.104], [-0.08, 4.45, 0.098], [-0.235, 4.1, 0.088]].forEach(([y, arc, tub]) => {   // trỏ, giữa, áp út, út
+      const g = new THREE.TorusGeometry(rg, tub, 14, 48, arc); g.rotateX(-Math.PI / 2); g.rotateY(pa + 0.25);
+      const fm = new THREE.Mesh(g, skin); fm.position.y = y; fm.castShadow = true; hand.add(fm);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(tub, 16, 12), skin); tip.position.copy(P(rg, pa + 0.25 + arc, y)); hand.add(tip);
+      const nl = new THREE.Mesh(new THREE.SphereGeometry(tub * 0.8, 14, 10), nail); nl.scale.set(1, 0.55, 1); nl.position.copy(P(rg + tub * 0.55, pa + 0.25 + arc - 0.12, y)); hand.add(nl);
+      [0.6, 2.2].forEach(k => { const kn = new THREE.Mesh(new THREE.SphereGeometry(tub * 1.08, 14, 10), skin); kn.position.copy(P(rg, pa + 0.25 + k, y)); hand.add(kn); });   // đốt ngón
+    });
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), skin); palm.scale.set(0.2, 0.42, 0.34); palm.position.copy(P(rg + 0.16, pa, 0)); palm.rotation.y = pa; palm.castShadow = true; hand.add(palm);
+    const thumbBase = P(rg + 0.12, pa + 0.32, 0.3);
+    const th1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.42, 20), skin); th1.position.copy(thumbBase).add(new THREE.Vector3(0, 0.18, 0)); hand.add(th1);
+    const th2 = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.1, 0.32, 20), skin); th2.position.copy(thumbBase).add(new THREE.Vector3(0, 0.52, 0)); hand.add(th2);
+    const thTip = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 14), skin); thTip.position.copy(thumbBase).add(new THREE.Vector3(0, 0.68, 0)); hand.add(thTip);
+    const thNail = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), nail); thNail.scale.set(0.55, 1, 1); const out = P(1, pa + 0.32, 0).normalize();
+    thNail.position.copy(thumbBase).add(new THREE.Vector3(0, 0.62, 0)).add(out.multiplyScalar(0.07)); hand.add(thNail);
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.8, 24), skin); const wdir = P(1, pa, -0.55).normalize();
+    wrist.position.copy(P(rg + 0.5, pa, -0.32)); wrist.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), wdir); hand.add(wrist);
+    // mũi tên chỉ chiều ngón cái
+    const arw = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.82, 0.3).multiplyScalar(1.2), toneMapped: false }));
+    arw.position.copy(thumbBase).add(new THREE.Vector3(0, 0.95, 0)); hand.add(arw);
+    hand.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  }
+  const UPV = new THREE.Vector3(0, 1, 0);
+  function placeHand() {
+    const on = false; hand.visible = on; if (!on) return;   // đã bỏ phần bàn tay
+    if (S.src === 'wire') { hand.position.set(0, 1.4, 0); hand.quaternion.setFromUnitVectors(UPV, new THREE.Vector3(0, S.sign, 0)); hand.scale.setScalar(1); return; }
+    const t = [0, 0, 0]; fieldRaw(0, 0, 0, t); const dx = Math.sign(t[0] * S.sign) || 1, d = new THREE.Vector3(dx, 0, 0);
+    const end = S.src === 'sol' ? GEO.L_SOL / 2 + 1.05 : 1.15;
+    hand.position.set(dx * end, 0, 0); hand.quaternion.setFromUnitVectors(UPV, d); hand.scale.setScalar(S.src === 'sol' ? 1.25 : 1.1);
+  }
+  // Kí hiệu dòng điện thẳng khi nhìn 2D từ trên xuống: ⊙ dòng điện đi ra (hướng về người xem), ⊗ dòng điện đi vào
+  // kí hiệu vẽ như mặt cắt sợi dây đồng: khối đồng bóng, viền mảnh, chấm / dấu nhân trắng có bóng đổ nhẹ
+  const symTex = cross => { const S2 = 512, c = mkCanvas(S2, S2), x = c.getContext('2d'), m = S2 / 2;
+    let g = x.createRadialGradient(m, m + 10, m * 0.62, m, m + 10, m * 0.98); g.addColorStop(0, 'rgba(0,0,0,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(m, m + 10, m * 0.98, 0, Math.PI * 2); x.fill();                      // bóng mềm dưới đáy
+    g = x.createRadialGradient(m * 0.72, m * 0.62, 8, m, m, m * 0.8); g.addColorStop(0, '#ffe2c4'); g.addColorStop(0.35, '#e6955c'); g.addColorStop(0.8, '#a4521f'); g.addColorStop(1, '#6e3010');
+    x.fillStyle = g; x.beginPath(); x.arc(m, m, m * 0.8, 0, Math.PI * 2); x.fill();                           // khối đồng
+    x.lineWidth = 6; x.strokeStyle = 'rgba(255,240,225,0.85)'; x.beginPath(); x.arc(m, m, m * 0.8 - 3, 0, Math.PI * 2); x.stroke();
+    x.lineWidth = 3; x.strokeStyle = 'rgba(60,25,8,0.6)'; x.beginPath(); x.arc(m, m, m * 0.8 + 1.5, 0, Math.PI * 2); x.stroke();
+    x.save(); x.shadowColor = 'rgba(40,15,5,0.55)'; x.shadowBlur = 14; x.shadowOffsetY = 5; x.fillStyle = '#ffffff'; x.strokeStyle = '#ffffff'; x.lineCap = 'round';
+    if (cross) { x.lineWidth = 34; const d = m * 0.4; x.beginPath(); x.moveTo(m - d, m - d); x.lineTo(m + d, m + d); x.moveTo(m + d, m - d); x.lineTo(m - d, m + d); x.stroke(); }
+    else { g = x.createRadialGradient(m - 14, m - 16, 4, m, m, m * 0.2); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#e8eef2'); x.fillStyle = g; x.beginPath(); x.arc(m, m, m * 0.2, 0, Math.PI * 2); x.fill(); }
+    x.restore();
+    x.fillStyle = 'rgba(255,255,255,0.35)'; x.beginPath(); x.ellipse(m * 0.72, m * 0.56, m * 0.26, m * 0.12, -0.6, 0, Math.PI * 2); x.fill();   // vệt sáng bóng
+    const t = tex(c); t.anisotropy = 8; return t; };
+  const symOut = symTex(false), symIn = symTex(true);
+  const curSym = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: symOut, transparent: true, depthTest: false, toneMapped: false }));
+  curSym.rotation.x = -Math.PI / 2; curSym.position.y = 0.4; curSym.renderOrder = 30; curSym.visible = false; scene.add(curSym);
+  // quầng sáng nhẹ "thở" quanh kí hiệu cho mềm mắt
+  const symGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(1, 0.62, 0.32), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }));
+  symGlow.rotation.x = -Math.PI / 2; symGlow.position.y = 0.39; symGlow.renderOrder = 29; symGlow.visible = false; scene.add(symGlow);
+  const clock = new THREE.Clock(); const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+  let phase = 0, cphase = 0; const tb = [0, 0, 0];
+  function frame() {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const spd = isCurrent() ? 0.25 + 0.09 * S.I : 0.6;
+    phase += dt * spd; cphase += dt * (0.08 + 0.025 * S.I) * S.sign;
+    // mũi tên trên đường sức
+    // hiệu ứng từ trường lan ra từ dây dẫn khi vừa có dòng điện
+    if (reveal) { const front = (performance.now() - reveal) / 1000 * 4.2;
+      for (const L of LINES) { L.vis = L.rmin <= front; L.meshes.forEach(m => { m.visible = L.vis && viewOK(L); }); }
+      if (front > 9) reveal = null; }
+    // khóa K: từ trường của dòng điện hiện/mất dần
+    const ampT = (isCurrent() && !S.k) ? 0 : 1; fieldAmp += (ampT - fieldAmp) * Math.min(1, dt * 5);
+    if (bladeObj) bladeObj.rotation.z += ((S.k ? 0 : 1.05) - bladeObj.rotation.z) * Math.min(1, dt * 8);
+    coreMat.opacity = fieldAmp; coreMat.transparent = fieldAmp < 0.999; glowMat.opacity = 0.1 * fieldAmp; glowMat2.opacity = 0.03 * fieldAmp;
+    pulses.material.opacity = 0.8 * fieldAmp; arrows.material.opacity = fieldAmp; arrows.material.transparent = true;
+    lineGroup.visible = S.opt.lines && fieldAmp > 0.02;
+    heatMesh.visible = S.opt.heat && fieldAmp > 0.02 && S.src !== 'earth'; heatMesh.material.opacity = 0.62 * fieldAmp;
+    if (S.opt.arrows && S.opt.lines && fieldAmp > 0.02) {
+      let k = 0;
+      for (const L of LINES) {
+        if (!L.vis || !L.n || !viewOK(L)) continue;
+        const gap = L.len / L.n;
+        for (let j = 0; j < L.n; j++) {
+          const s = ((j * gap + phase) % L.len + L.len) % L.len;
+          let lo = 0, hi = L.cum.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L.cum[mid] <= s) lo = mid; else hi = mid; }
+          const a = L.pts[lo], b = L.pts[hi], f = (s - L.cum[lo]) / Math.max(1e-6, L.cum[hi] - L.cum[lo]);
+          P.lerpVectors(a, b, f); T.subVectors(b, a).normalize(); Q.setFromUnitVectors(U, T);
+          M.compose(P, Q, S.view === '2d' ? AS2 : ONE); arrows.setMatrixAt(k, M);
+          // hạt sáng nằm giữa hai mũi tên
+          const s2 = (s + gap * 0.5) % L.len;
+          let lo2 = 0, hi2 = L.cum.length - 1; while (hi2 - lo2 > 1) { const mid = (lo2 + hi2) >> 1; if (L.cum[mid] <= s2) lo2 = mid; else hi2 = mid; }
+          const a2 = L.pts[lo2], b2 = L.pts[hi2], f2 = (s2 - L.cum[lo2]) / Math.max(1e-6, L.cum[hi2] - L.cum[lo2]);
+          pulsePos[k * 3] = a2.x + (b2.x - a2.x) * f2; pulsePos[k * 3 + 1] = a2.y + (b2.y - a2.y) * f2; pulsePos[k * 3 + 2] = a2.z + (b2.z - a2.z) * f2;
+          k++;
+        }
+      }
+      arrows.count = k; arrows.instanceMatrix.needsUpdate = true; arrows.visible = true;
+      pulseGeo.setDrawRange(0, k); pulseGeo.attributes.position.needsUpdate = true; pulses.visible = true;
+    } else { arrows.visible = false; pulses.visible = false; }
+    // mũi tên chiều dòng điện
+    if (curPath && curCount && S.k) {
+      for (let j = 0; j < curCount; j++) {
+        const u = ((j / curCount + cphase) % 1 + 1) % 1, du = 0.002 * S.sign;
+        const a = curPath(u), b = curPath(u + du);
+        P.set(a[0], a[1], a[2]); T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); Q.setFromUnitVectors(U, T);
+        M.compose(P, Q, ONE); curArrows.setMatrixAt(j, M);
+        const c2 = curPath(((u + 0.5 / curCount) % 1 + 1) % 1); cpPos.set(c2, j * 3);
+      }
+      curArrows.instanceMatrix.needsUpdate = true; curArrows.visible = true;
+      cpGeo.setDrawRange(0, curCount); cpGeo.attributes.position.needsUpdate = true; cPulses.visible = true;
+    } else { curArrows.visible = false; cPulses.visible = false; }
+    dust.rotation.y += dt * 0.01;
+    if (sparkT) { const t = (performance.now() - sparkT) / 450;
+      if (t >= 1) { sparkT = null; spark.visible = false; sparks.visible = false; sparkLight.intensity = 0; }
+      else { spark.visible = true; sparks.visible = true; const s = 0.25 + 0.7 * Math.sin(Math.min(1, t * 2.2) * Math.PI);
+        spark.scale.set(s, s, 1); spark.material.opacity = 1 - t; sparkLight.intensity = 2.2 * (1 - t);
+        for (let i = 0; i < SPK; i++) { spkVel[i * 3 + 1] -= 6 * dt; for (let c = 0; c < 3; c++) spkPos[i * 3 + c] += spkVel[i * 3 + c] * dt; }
+        spkGeo.attributes.position.needsUpdate = true; sparks.material.opacity = 1 - t; } }
+    if (filAnim) poseFilings(performance.now());
+    // Trái Đất quay đều theo thời gian (không phụ thuộc tốc độ khung hình nên rất mượt)
+    placeHand();
+    // 2D dây thẳng: hiện kí hiệu ⊙ / ⊗ theo chiều dòng điện (chỉ khi đang có dòng điện)
+    curSym.visible = S.view === '2d' && S.src === 'wire' && S.k && fieldAmp > 0.3;
+    if (curSym.visible) { const m = S.sign > 0 ? symOut : symIn; if (curSym.material.map !== m) { curSym.material.map = m; curSym.material.needsUpdate = true; } }
+    symGlow.visible = curSym.visible;
+    if (symGlow.visible) { const tt = performance.now() / 1000, sc = 1 + 0.08 * Math.sin(tt * 2.4); symGlow.scale.set(sc, sc, 1); symGlow.material.opacity = (0.32 + 0.12 * Math.sin(tt * 2.4)) * fieldAmp; curSym.material.opacity = Math.min(1, fieldAmp * 1.2); }
+    if (earthSpin) { const tt = performance.now() / 1000; earthSpin.rotation.y = tt * 0.09; if (earthClouds) earthClouds.rotation.y = tt * 0.105; }
+    if (earthKim) { const ax = new THREE.Vector3(-EM[0], -EM[1], -EM[2]).normalize(), toCam = camera.position.clone().normalize();
+      const nrm = toCam.clone().sub(ax.clone().multiplyScalar(toCam.dot(ax))).normalize(), xa = new THREE.Vector3().crossVectors(ax, nrm);
+      earthKim.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, ax, nrm)); }
+    // camera bay vào khi đổi nguồn
+    if (fly) { const t = Math.min(1, (performance.now() - fly.t0) / 1500), e = 1 - Math.pow(1 - t, 3);
+      orbit.r = fly.r0 + (fly.r1 - fly.r0) * e; orbit.theta = fly.th0 + (fly.th1 - fly.th0) * e; orbit.phi = fly.ph0 + (fly.ph1 - fly.ph0) * e; if (t >= 1) fly = null; }
+    // kim la bàn: dao động tắt dần về hướng từ trường
+    compass.visible = S.opt.compass && S.src !== 'earth';
+    filings.visible = S.opt.filings && S.src !== 'earth';
+    compass.position.set(S.cx, 0, S.cz);
+    fieldRaw(S.cx, 0.13, S.cz, tb); tb[0] *= S.sign; tb[1] *= S.sign; tb[2] *= S.sign;
+    if (isCurrent() && !S.k) { tb[0] = 0; tb[1] = 0; tb[2] = 0; }
+    // không có từ trường của dòng điện: kim la bàn chỉ hướng Bắc địa lí (+z) theo từ trường Trái Đất
+    const target = (Math.hypot(tb[0], tb[2]) < 1e-9) ? -Math.PI / 2 : Math.atan2(-tb[2], tb[0]);
+    let diff = target - nAng; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    nVel += (diff * 38 - nVel * 5.5) * dt; nAng += nVel * dt; needle.rotation.y = nAng;
+    updateHud(tb);
+    placeCamera();
+    if (composer && S.opt.glow) composer.render(); else renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  setTimeout(nextIntro, 800);
+
+  return {
+    rebuild(full = true, animate = false) {
+      if (full) { buildSegs(); }
+      resize();
+      if (animate && S.view === '3d') flyIn();
+      if (S.view === '2d') { const t = view2D(); orbit.theta = t.th; orbit.phi = t.ph; }
+      buildSource(); buildLines();
+      if (isCurrent() && S.k) { reveal = performance.now(); LINES.forEach(L => { L.vis = false; L.meshes.forEach(m => { m.visible = false; }); }); }
+      buildHeat();
+      applyView(); envUpdate();
+      if (S.opt.filings) buildFilings(true);
+      filings.visible = S.opt.filings;
+      lineGroup.visible = S.opt.lines;
+    },
+    refreshFilings() { if (S.opt.filings) buildFilings(true); filings.visible = S.opt.filings; $('resprinkle').hidden = !S.opt.filings; },
+    setLines(v) { lineGroup.visible = v; },
+    setView(v) { setViewMode(v); },
+    setSwitch(on) { if (on) { if (S.view === '3d') fireSpark(); reveal = performance.now(); LINES.forEach(L => { L.vis = false; L.meshes.forEach(m => { m.visible = false; }); }); } if (on && S.opt.filings) realignFilings(); },
+    refreshHeat() { buildHeat(); }
+  };
+}
+
+/* ================= ĐIỀU KHIỂN ================= */
+function rebuild(animate = false) {
+  if (!api) return;
+  const heavy = (S.src === 'sol' || S.src === 'loop') && !CACHE[S.src + S.N[S.src]];
+  if (heavy) { showTip('Đang tính đường sức từ…', 1200); setTimeout(() => api.rebuild(true, animate), 30); } else api.rebuild(true, animate);
+}
+document.querySelectorAll('.page-btn').forEach(b => b.addEventListener('click', () => {
+  if (S.cat === b.dataset.cat) return;
+  S.cat = b.dataset.cat; S.src = S.cat === 'magnet' ? 'bar' : 'wire'; S.sign = 1;
+  stopIntro(); updatePanel(); rebuild(true);
+}));
+document.querySelectorAll('.src-btn').forEach(b => b.addEventListener('click', () => {
+  if (S.src === b.dataset.src) return;
+  S.src = b.dataset.src; S.sign = 1; stopIntro(); updatePanel(); rebuild(true);
+}));
+$('resprinkle').addEventListener('click', () => { if (api) api.refreshFilings(); });
+document.querySelectorAll('.opt-btn').forEach(b => b.addEventListener('click', () => {
+  if (S.pair === b.dataset.pair) return;
+  S.pair = b.dataset.pair; updatePanel(); rebuild();
+  showTip(S.pair === 'attract' ? 'Hai cực khác tên đối diện: hút nhau' : 'Hai cực cùng tên đối diện: đẩy nhau', 2600);
+}));
+$('flipBtn').addEventListener('click', () => {
+  S.sign *= -1; rebuild();
+  if (S.view === '2d' && S.src === 'wire') showTip(S.sign > 0 ? 'Dòng điện đi ra phía người xem (⊙): đường sức ngược chiều kim đồng hồ' : 'Dòng điện đi vào phía sau (⊗): đường sức cùng chiều kim đồng hồ', 3000);
+  else showTip(isCurrent() ? 'Đã đảo chiều dòng điện: chiều đường sức cũng đảo theo' : 'Đã đảo cực: chiều đường sức đảo theo', 2600);
+});
+function updateK() { $('kBtn').setAttribute('aria-pressed', String(S.k)); $('kBtn').textContent = S.k ? 'Khóa K: ĐÓNG – bấm để ngắt' : 'Khóa K: NGẮT – bấm để đóng'; }
+function toggleK() {
+  S.k = !S.k; updateK(); if (api) api.setSwitch(S.k);
+  showTip(S.k ? (S.opt.filings ? 'Đóng khóa K: từ trường xuất hiện, mạt sắt xoay theo đường sức' : 'Đóng khóa K: có dòng điện, từ trường xuất hiện')
+             : (S.opt.filings ? 'Ngắt khóa K: từ trường mất, mạt sắt nằm yên tại chỗ' : 'Ngắt khóa K: không có dòng điện, từ trường biến mất'), 3000);
+}
+$('kBtn').addEventListener('click', toggleK);
+document.querySelectorAll('.vbtn').forEach(b => b.addEventListener('click', () => {
+  const v = b.dataset.view; if (v === S.view) return;
+  document.querySelectorAll('.vbtn').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.view === v)));
+  document.querySelector('.viewsw').classList.toggle('is2d', v === '2d');
+  if (api) api.setView(v); else S.view = v;
+  showTip(v === '2d' ? 'Chế độ 2D: nhìn phẳng như hình vẽ trong sách, chỉ hiện đường sức trên tấm bìa' : 'Chế độ 3D: kéo để xoay mô hình trong không gian', 2800);
+}));
+const levelOf = I => clamp(Math.round(I / 2), 1, 5);   // số đường sức tăng theo cường độ dòng điện
+let iTimer = null;
+$('sI').addEventListener('input', e => {
+  const old = levelOf(S.I); S.I = +e.target.value; $('oI').textContent = S.I.toLocaleString('vi-VN') + ' A';
+  if (isCurrent() && levelOf(S.I) !== old) { clearTimeout(iTimer); iTimer = setTimeout(rebuild, 200); }
+});
+let nTimer = null;
+$('sN').addEventListener('input', e => {
+  const v = +e.target.value; $('oN').textContent = v;
+  if (S.src === 'loop') S.N.loop = v; else if (S.src === 'sol') S.N.sol = v;
+  clearTimeout(nTimer); nTimer = setTimeout(rebuild, 220);
+});
+document.querySelectorAll('.chip[data-opt]').forEach(c => c.addEventListener('click', () => {
+  const k = c.dataset.opt; S.opt[k] = !S.opt[k]; c.setAttribute('aria-pressed', String(S.opt[k]));
+  if (!api) return;
+  if (k === 'filings') api.refreshFilings();
+  if (k === 'hand' && S.opt.hand) showTip(S.src === 'wire' ? 'Nắm tay phải: ngón cái chỉ chiều dòng điện, các ngón khum lại chỉ chiều đường sức' : 'Nắm tay phải: các ngón khum theo chiều dòng điện trong các vòng dây, ngón cái chỉ chiều đường sức trong lòng (cực Bắc)', 4200);
+  if (k === 'heat') { api.refreshHeat(); if (S.opt.heat) showTip('Màu càng đỏ, từ trường càng mạnh; càng xanh, càng yếu', 3000); }
+  if (k === 'lines') api.setLines(S.opt.lines);
+}));
+
+updatePanel();
+updateHud([0, 0, 0]);
+if (typeof THREE === 'undefined') $('fallback').style.display = 'grid';
+else {
+  try { api = init3D(); api.rebuild(true, true); }
+  catch (err) { console.error(err); $('fallback').textContent = 'Trình duyệt không hỗ trợ WebGL nên không hiển thị được mô hình 3D.'; $('fallback').style.display = 'grid'; }
+}
+})();
+</script>
+</body>
+</html>
